@@ -11,7 +11,7 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
-  <div class="splash" id="splash" aria-label="Агент Прогноз"><div class="splash-mark"><img src="./brand-logo.jpg" alt="Агент Прогноз"></div><span>АГЕНТ ПРОГНОЗ</span><small>SPORTS · LIVE SCORES</small></div>
+  <div class="splash" id="splash" aria-label="Агент Прогноз"><div class="splash-mark"><img src="./brand-logo.jpg" alt="Агент Прогноз"></div><span>АГЕНТ ПРОГНОЗ</span><small>СПОРТИВНЫЕ РЕЗУЛЬТАТЫ · ОНЛАЙН</small></div>
   <main class="app">
     <header class="topbar">
       <a class="brand" href="#" aria-label="Агент Прогноз">
@@ -22,8 +22,8 @@
     </header>
 
     <section class="page-intro">
-      <div><div class="eyebrow"><span class="live-dot"></span> СПОРТ В ПРЯМОМ ЭФИРЕ</div><h1>Матчи <em>сегодня</em></h1><p class="intro-note">Следи за игрой. Чувствуй каждый момент.</p></div>
-      <button class="live-summary" type="button" aria-label="Показать матчи в прямом эфире"><span class="summary-pulse"></span><b id="live-count">0</b><small>LIVE сейчас</small><span class="summary-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></span></button>
+      <div><div class="eyebrow"><span class="live-dot"></span> СПОРТ В РЕАЛЬНОМ ВРЕМЕНИ</div><h1>Матчи <em>сегодня</em></h1><p class="intro-note">Следи за игрой. Чувствуй каждый момент.</p></div>
+      <button class="live-summary" type="button" aria-label="Показать матчи, которые сейчас идут"><span class="summary-pulse"></span><b id="live-count">0</b><small>СЕЙЧАС В ИГРЕ</small><span class="summary-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></span></button>
     </section>
 
     <nav class="sport-tabs" aria-label="Вид спорта">
@@ -39,7 +39,7 @@
 
     <section class="status-tabs" aria-label="Статус матча">
       <button class="status-tab active" data-status="all">Все матчи</button>
-      <button class="status-tab" data-status="live"><i></i> LIVE</button>
+      <button class="status-tab" data-status="live"><i></i> В ЭФИРЕ</button>
       <button class="status-tab" data-status="upcoming">Предстоящие</button>
       <button class="status-tab" data-status="finished">Завершённые</button>
     </section>
@@ -58,14 +58,14 @@
 
     <div class="results-heading">
       <div><span class="section-topline">ЦЕНТР МАТЧЕЙ</span><h2 id="results-title">Все матчи</h2></div>
-      <div class="results-controls"><label class="sort-control"><span>СОРТИРОВКА</span><select id="sort-order" aria-label="Сортировка по времени начала"><option value="asc">Сначала ранние</option><option value="desc">Сначала поздние</option></select></label><span class="match-count" id="match-count">—</span></div>
+      <div class="results-controls"><label class="sort-control"><span>СОРТИРОВКА</span><select id="sort-order" aria-label="Сортировка по времени начала"><option value="asc">Сначала по времени</option><option value="desc">С конца расписания</option></select></label><span class="match-count" id="match-count">—</span></div>
     </div>
 
     <section id="matches" class="matches" aria-live="polite">
       <div class="loading"><span class="spinner"></span><b>Загружаем матчи</b><small>Подключаем спортивные лиги</small></div>
     </section>
 
-    <footer><span>© АГЕНТ ПРОГНОЗ</span><span id="updated-at">ДАННЫЕ: ESPN</span></footer>
+    <footer><span>© АГЕНТ ПРОГНОЗ</span><span id="updated-at">ИСТОЧНИК ДАННЫХ: ESPN</span></footer>
   </main>
   <script src="./app.js"></script>
 </body>
