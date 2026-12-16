@@ -1,6 +1,6 @@
 (() => {
   const tg=window.Telegram?.WebApp;
-  if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#000000');tg.setBackgroundColor('#000000');}catch(_){}}
+  if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#11100F');tg.setBackgroundColor('#11100F');}catch(_){}}
   const API_HOSTS=['https://site.api.espn.com/apis/site/v2/sports','https://site.web.api.espn.com/apis/site/v2/sports'];
   const LEAGUES=[
     {sport:'football',path:'soccer/eng.1',name:'Премьер-лига',country:'Англия',flag:'ENG',kind:'football'},
@@ -43,7 +43,7 @@
   const dayNames=['вс','пн','вт','ср','чт','пт','сб'];
   const monthNames=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
   const fullDay=d=>d.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
-  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'}[c]));
+  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const days=Array.from({length:7},(_,i)=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+i);return dateKey(d);});
   function recordRate(value){
     if(!value)return null;
@@ -178,6 +178,7 @@
     state.loading=false;state.error=state.events.length===0&&failures===todayJobs.length;
     state.updated=new Date();populateFilters();render();
     if(!state.liveTimer){state.liveTimer=setInterval(refreshLiveScores,30000);refreshLiveScores();}
+    // Historical timezone edge and the rest of the week are fetched quietly in the background.
     await runBatch(laterJobs,6,false);
     state.fetching=false;
     state.error=state.events.length===0&&failures===todayJobs.length+laterJobs.length;
@@ -185,3 +186,173 @@
     $('updated-at').textContent=state.error?'ИСТОЧНИК ВРЕМЕННО НЕДОСТУПЕН':'ОБНОВЛЕНО '+state.updated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
     render();
   }
+  function filtered(){
+    return state.events.filter(e=>{
+      if(state.sport!=='all'&&e.kind!==state.sport)return false;
+      if(state.date!=='all'&&e.day!==(state.date==='today'?days[0]:state.date))return false;
+      if(state.country!=='all'&&e.country!==state.country)return false;
+      if(state.league!=='all'&&e.league!==state.league)return false;
+      if(state.status==='live'&&!e.live)return false;
+      if(state.status==='upcoming'&&(e.live||e.completed))return false;
+      if(state.status==='finished'&&!e.completed)return false;
+      if(state.search&&!([e.home.name,e.away.name,e.league,e.country].join(' ').toLocaleLowerCase('ru').includes(state.search.toLocaleLowerCase('ru'))))return false;
+      return true;
+    }).sort((a,b)=>{const diff=new Date(a.date)-new Date(b.date);return state.sort==='desc'?-diff:diff;});
+  }
+  function populateFilters(){
+    const visible=LEAGUES.filter(l=>state.sport==='all'||l.kind===state.sport);
+    const countries=[...new Set(visible.map(l=>l.country))].sort((a,b)=>a.localeCompare(b,'ru'));
+    const leagues=visible.filter(l=>state.country==='all'||l.country===state.country);
+    const c=$('country-filter'),l=$('league-filter'),oldC=state.country,oldL=state.league;
+    c.innerHTML='<option value="all">Все страны</option>'+countries.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');
+    if(countries.includes(oldC)||oldC==='all')c.value=oldC;else state.country=c.value='all';
+    l.innerHTML='<option value="all">Все турниры</option>'+leagues.map(x=>'<option value="'+esc(x.name)+'">'+esc(x.name)+'</option>').join('');
+    if(leagues.some(x=>x.name===oldL)||oldL==='all')l.value=oldL;else state.league=l.value='all';
+  }
+  function renderDates(){
+    $('date-strip').innerHTML='<button class="date-chip '+(state.date==='all'?'active':'')+'" data-date="all"><small>все</small><b>7</b><small>дней</small></button>'+days.map((k,i)=>{
+      const d=dateFromKey(k),active=state.date===(i===0?'today':k);
+      return'<button class="date-chip '+(active?'active ':'')+(i===0?'today':'')+'" data-date="'+(i===0?'today':k)+'"><small>'+(i===0?'сегодня':dayNames[d.getDay()])+'</small><b>'+d.getDate()+'</b><small>'+monthNames[d.getMonth()].slice(0,3)+'</small></button>';
+    }).join('');
+    const a=dateFromKey(days[0]),b=dateFromKey(days[6]);$('week-label').textContent=a.getDate()+' '+monthNames[a.getMonth()].slice(0,3)+' — '+b.getDate()+' '+monthNames[b.getMonth()].slice(0,3);
+  }
+  function teamMarkup(t,score,show){
+    return'<div class="team">'+(t.logo?'<img src="'+esc(t.logo)+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">':'<span style="width:18px;flex:0 0 18px"></span>')+'<span class="team-name">'+esc(t.name)+'</span>'+(show?'<span class="team-score">'+esc(score??'—')+'</span>':'')+'</div>';
+  }
+  function card(e){
+    const time=new Date(e.date).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+    const has=e.live||e.completed||e.home.score!=null||e.away.score!=null;
+    const label=e.live?'В ЭФИРЕ':e.completed?(e.detail||'Завершён'):e.detail&&e.detail!=='Scheduled'?e.detail:'Матч скоро начнётся';
+    const period=e.kind==='hockey'?(e.period?e.period+'-й период':''):'';
+    const clock=e.live?(e.displayClock||e.detail||'Идёт матч'):'';
+    const team=(t,side)=>'<div class="match-team match-team-'+side+'">'+(t.logo?'<img src="'+esc(t.logo)+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">':'<span class="team-logo-placeholder">'+esc((t.name||'?').slice(0,1))+'</span>')+'<b>'+esc(t.name)+'</b></div>';
+    const score=has?'<strong class="match-score">'+esc(e.home.score??'—')+'<i>:</i>'+esc(e.away.score??'—')+'</strong>':'<strong class="match-score upcoming-score">VS</strong>';
+    return '<article class="match-card '+(e.live?'is-live':'')+'" data-match-id="'+esc(e.id)+'" tabindex="0" role="button" aria-label="Открыть прогноз: '+esc(e.home.name)+' — '+esc(e.away.name)+'">'+
+      '<div class="match-card-top"><span class="match-time"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'+time+'</span>'+
+      '<span class="match-state '+(e.live?'live':'')+'"><i></i><b>'+(e.live?'LIVE':esc(label))+'</b>'+(e.live?'<small>'+esc(clock)+(period?' · '+esc(period):'')+'</small>':'')+'</span></div>'+
+      '<div class="matchup">'+team(e.home,'home')+'<div class="match-center">'+score+'</div>'+team(e.away,'away')+'</div>'+
+      '<div class="match-card-bottom"><span>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+' <i>·</i> '+esc(e.league)+'</span><b>ПРОГНОЗ И АНАЛИЗ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></b></div>'+
+      '</article>';
+  }
+  function countryFlag(l){
+    const flags={ENG:'🇬🇧',ESP:'🇪🇸',GER:'🇩🇪',ITA:'🇮🇹',FRA:'🇫🇷',NED:'🇳🇱',POR:'🇵🇹',BEL:'🇧🇪',TUR:'🇹🇷',SCO:'🇬🇧',RUS:'🇷🇺',USA:'🇺🇸',MEX:'🇲🇽',BRA:'🇧🇷',ARG:'🇦🇷',KSA:'🇸🇦',UEFA:'🇪🇺',NHL:'🇺🇸🇨🇦'};
+    return flags[l.flag]||'🏳️';
+  }
+  function renderLeagueCatalog(){
+    const available=LEAGUES.filter(l=>state.sport==='all'||l.kind===state.sport).filter(l=>state.country==='all'||l.country===state.country);
+    const chosenDay=state.date==='today'?days[0]:state.date;
+    const cards=available.map(l=>{
+      const fixtures=state.events.filter(e=>e.league===l.name&&e.country===l.country&&e.kind===l.kind&&
+        (state.date==='all'?true:e.day===chosenDay)&&
+        (state.status==='live'?e.live:true));
+      return {...l,count:fixtures.length};
+    }).filter(l=>l.count>0);
+    const groups=new Map();cards.forEach(l=>{if(!groups.has(l.country))groups.set(l.country,[]);groups.get(l.country).push(l);});
+    $('league-catalog').innerHTML='<div class="catalog-heading"><div><span class="section-topline">ВЫБЕРИ ЧЕМПИОНАТ</span><h2>Турниры</h2><p>Показаны только турниры с матчами на выбранную дату.</p></div><span class="catalog-total">'+cards.length+' турниров</span></div>'+
+      (cards.length?Array.from(groups.entries()).map(([country,list])=>'<section class="catalog-country"><h3>'+esc(country)+'</h3><div class="catalog-grid">'+list.map(l=>'<button class="league-card" data-league="'+esc(l.name)+'" data-country="'+esc(l.country)+'" data-kind="'+l.kind+'"><span class="league-emblem country-flag" aria-hidden="true">'+countryFlag(l)+'</span><span class="league-card-copy"><b>'+esc(l.name)+'</b><small>'+esc(l.country)+'</small></span><span class="league-card-count">'+l.count+'</span><span class="league-card-arrow">›</span></button>').join('')+'</div></section>').join(''):(state.loading||state.fetching?'<div class="loading"><span class="spinner"></span><b>Загружаем турниры</b><small>Ищем матчи на выбранную дату.</small></div>':'<div class="empty"><b>На эту дату матчей нет</b><small>Выбери другой день или вид спорта.</small></div>'));
+  }
+  function render(){
+    renderDates();
+    const catalog=$('league-catalog'),heading=$('matches-heading'),matches=$('matches');
+    catalog.hidden=state.view!=='leagues';heading.hidden=state.view!=='matches';matches.hidden=state.view!=='matches';
+    if(state.view==='leagues'){renderLeagueCatalog();}
+    document.querySelectorAll('.sport-tab').forEach(b=>b.classList.toggle('active',b.dataset.sport===state.sport));
+    document.querySelectorAll('.status-tab').forEach(b=>b.classList.toggle('active',b.dataset.status===state.status));
+    const activeFilters=state.country!=='all'||state.league!=='all';$('filter-details').classList.toggle('has-filter',activeFilters);$('filter-count').textContent=activeFilters?'· '+(Number(state.country!=='all')+Number(state.league!=='all')):'';$('filter-count').hidden=!activeFilters;
+    $('live-count').textContent=state.events.filter(e=>e.live).length;
+    $('clear-search').hidden=!state.search;
+    $('search-wrap').classList.toggle('has-query',!!state.search);
+    $('results-title').textContent=state.status==='live'?'Прямой эфир':state.status==='upcoming'?'Предстоящие матчи':state.status==='finished'?'Завершённые матчи':state.date==='today'?'Сегодня':state.date==='all'?'Ближайшие матчи':fullDay(dateFromKey(state.date));
+    if(state.view==='leagues')return;
+    const events=filtered();
+    if(!events.length&&(state.loading||state.fetching)){$('matches').innerHTML='<div class="loading"><span class="spinner"></span><b>Пожалуйста, подождите</b><small>Загружаем матчи по выбранным параметрам. Это может занять несколько секунд.</small><span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>';$('match-count').textContent='…';return;}
+    if(!events.length&&state.error){$('matches').innerHTML='<div class="error"><b>Не удалось загрузить матчи</b><small>Источник временно не отвечает. Проверьте подключение и повторите попытку.</small><button class="retry" id="retry">Повторить</button></div>';$('match-count').textContent='—';return;}
+    $('match-count').textContent=events.length+' '+(events.length===1?'матч':events.length<5?'матча':'матчей');
+    if(!events.length){const msg=state.status==='live'?'Сейчас нет матчей в прямом эфире':'По этим параметрам матчей нет';$('matches').innerHTML='<div class="empty"><span class="empty-icon">◷</span><b>'+msg+'</b><small>Измени дату или фильтры — покажем другие матчи.</small></div>';return;}
+    const groups=new Map();events.forEach(e=>{if(!groups.has(e.day))groups.set(e.day,[]);groups.get(e.day).push(e);});
+    $('matches').innerHTML=Array.from(groups.entries()).map(([day,items])=>{
+      const d=dateFromKey(day),byLeague=new Map();items.forEach(e=>{if(!byLeague.has(e.league))byLeague.set(e.league,[]);byLeague.get(e.league).push(e);});
+      const heading=day===days[0]?'Сегодня':fullDay(d);
+      const html=Array.from(byLeague.entries()).map(([name,list])=>'<div class="league-label"><span class="flag">'+esc(list[0].flag)+'</span>'+esc(list[0].country)+' · '+esc(name)+'<small>'+list.length+' матча</small></div>'+list.map(card).join('')).join('');
+      return'<section class="day-group"><h3 class="day-title">'+esc(heading)+'</h3>'+html+'</section>';
+    }).join('');
+  }
+  async function refreshLiveScores(){
+    if(document.visibilityState==='hidden'||state.loading||state.liveRefreshing)return;
+    state.liveRefreshing=true;
+    // Check today and yesterday to catch fixtures around ESPN/device timezone boundaries.
+    const now=new Date(),dateKeys=[dateKey(now)];
+    const yesterday=new Date(now);yesterday.setDate(yesterday.getDate()-1);dateKeys.push(dateKey(yesterday));
+    const jobs=LEAGUES.flatMap(league=>dateKeys.map(day=>({league,day})));
+    const results=await limitedMap(jobs,16,async job=>{
+      const r=await fetch(API+'/'+job.league.path+'/scoreboard?dates='+job.day+'&limit=500',{headers:{Accept:'application/json'},cache:'no-store'});
+      if(!r.ok)throw new Error('HTTP '+r.status);const data=await r.json();return(data.events||[]).map(e=>eventFrom(e,job.league)).filter(Boolean);
+    });
+    let ok=0;const updates=new Map();for(const result of results)if(Array.isArray(result)){ok++;for(const e of result)updates.set(e.id,e);}
+    if(!ok){$('updated-at').textContent='НЕТ СВЯЗИ С ИСТОЧНИКОМ РЕЗУЛЬТАТОВ';state.liveRefreshing=false;return;}
+    const merged=new Map(state.events.map(e=>[e.id,e]));
+    for(const[id,e]of updates)merged.set(id,{...merged.get(id),...e});
+    state.events=Array.from(merged.values()).sort((a,b)=>new Date(a.date)-new Date(b.date));
+    state.liveUpdated=new Date();$('updated-at').textContent='ОБНОВЛЕНИЕ СЧЁТА · '+state.liveUpdated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});state.liveRefreshing=false;render();
+  }
+  function resetFilters(){state.country='all';state.league='all';state.search='';$('search').value='';populateFilters();render();$('filter-details').open=false;}
+  function renderTelegramProfile(){
+    const user=tg?.initDataUnsafe?.user;
+    const name=[user?.first_name,user?.last_name].filter(Boolean).join(' ').trim()||'Пользователь Telegram';
+    $('profile-name').textContent=name;
+    $('profile-username').textContent=user?.username?'@'+user.username:'';
+    const initials=name.split(/\\s+/).slice(0,2).map(x=>x[0]).join('').toLocaleUpperCase('ru')||'?';
+    $('profile-initials').textContent=initials;
+    const photo=$('profile-photo');
+    if(user?.photo_url){
+      photo.onload=()=>{photo.hidden=false;$('profile-initials').hidden=true;};
+      photo.onerror=()=>{photo.hidden=true;$('profile-initials').hidden=false;};
+      photo.src=user.photo_url;
+    }else{photo.hidden=true;$('profile-initials').hidden=false;}
+  }
+  function showPage(page){
+    $('schedule-page').hidden=page!=='schedule';
+    $('forecasts-page').hidden=page!=='forecasts';
+    $('profile-page').hidden=page!=='profile';
+    document.querySelectorAll('.bottom-nav-item').forEach(button=>{
+      const active=button.dataset.page===page;
+      button.classList.toggle('active',active);
+      if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+    });
+    if(page==='profile')renderTelegramProfile();
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  document.querySelector('.bottom-nav').addEventListener('click',event=>{
+    const button=event.target.closest('[data-page]');
+    if(button)showPage(button.dataset.page);
+  });
+  renderTelegramProfile();
+  const stickyControls=document.querySelector('.sticky-match-controls');
+  const updateStickyDensity=()=>{
+    if(!stickyControls)return;
+    const compact=window.scrollY>150;
+    stickyControls.classList.toggle('is-compact',compact);
+    if(!compact)stickyControls.classList.remove('search-expanded');
+  };
+  window.addEventListener('scroll',updateStickyDensity,{passive:true});
+  updateStickyDensity();
+  $('refresh').addEventListener('click',loadFixtures);
+  $('league-catalog').addEventListener('click',e=>{const b=e.target.closest('[data-league]');if(!b)return;state.league=b.dataset.league;state.country=b.dataset.country;state.sport=b.dataset.kind;populateFilters();state.view='matches';render();window.scrollTo({top:0,behavior:'smooth'});});
+  $('back-to-leagues').addEventListener('click',()=>{state.view='leagues';state.league='all';state.country='all';state.status='all';state.search='';$('search').value='';$('filter-details').open=false;populateFilters();render();window.scrollTo({top:0,behavior:'smooth'});});
+  $('search-expand').addEventListener('click',()=>{stickyControls.classList.add('search-expanded');$('search').focus();});
+  $('sort-order').addEventListener('change',e=>{state.sort=e.target.value;render();});
+  $('live-count').closest('.live-summary').addEventListener('click',()=>{state.status=state.status==='live'?'all':'live';if(state.status==='live')state.date='all';render();});
+  document.querySelectorAll('.sport-tab').forEach(b=>b.addEventListener('click',()=>{state.sport=b.dataset.sport;state.country='all';state.league='all';populateFilters();render();}));
+  document.querySelectorAll('.status-tab').forEach(b=>b.addEventListener('click',()=>{const next=b.dataset.status;state.status=(next==='live'&&state.status==='live')?'all':next;if(state.status==='live')state.date='all';render();}));
+  $('date-strip').addEventListener('click',e=>{const b=e.target.closest('[data-date]');if(!b)return;state.date=b.dataset.date;render();});
+  $('country-filter').addEventListener('change',e=>{state.country=e.target.value;state.league='all';populateFilters();render();});
+  $('league-filter').addEventListener('change',e=>{state.league=e.target.value;render();});
+  let searchTimer=null;
+  $('search').addEventListener('input',e=>{state.search=e.target.value.trim();clearTimeout(searchTimer);searchTimer=setTimeout(()=>{if(state.view==='matches')render();else renderLeagueCatalog();},140);});
+  $('search').addEventListener('blur',()=>{if(!state.search)stickyControls.classList.remove('search-expanded');});
+  $('clear-search').addEventListener('click',()=>{$('search').value='';state.search='';render();$('search').focus();});
+  $('reset-filters').addEventListener('click',resetFilters);
+  $('matches').addEventListener('click',ev=>{if(ev.target.id==='retry'){loadFixtures();return;}const card=ev.target.closest('[data-match-id]');if(card){const match=state.events.find(x=>x.id===card.dataset.matchId);if(match)openForecast(match);}});$('matches').addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('[data-match-id]')){ev.preventDefault();const match=state.events.find(x=>x.id===ev.target.dataset.matchId);if(match)openForecast(match);}});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshLiveScores();});
+  loadFixtures();
+})();
