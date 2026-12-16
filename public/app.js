@@ -36,7 +36,7 @@
     {sport:'hockey',path:'hockey/nhl',name:'NHL',country:'США / Канада',flag:'NHL',kind:'hockey'}
   ];
   const $=id=>document.getElementById(id);
-  const state={sport:'all',date:'today',status:'all',country:'all',league:'all',search:'',events:[],loading:true,error:false,updated:null,liveUpdated:null,liveTimer:null};
+  const state={sport:'all',date:'today',status:'all',country:'all',league:'all',search:'',events:[],loading:true,error:false,updated:null,liveUpdated:null,liveTimer:null,liveRefreshing:false};
   const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('');
   const localDateKey=v=>dateKey(new Date(v));
   const dateFromKey=k=>new Date(Number(k.slice(0,4)),Number(k.slice(4,6))-1,Number(k.slice(6,8)));
@@ -163,22 +163,22 @@
     }).join('');
   }
   async function refreshLiveScores(){
-    if(document.visibilityState==='hidden'||state.loading)return;
-    // ESPN date filters can follow a different timezone from the device.
-    // Check adjacent calendar dates so late-night and cross-midnight fixtures aren't missed.
+    if(document.visibilityState==='hidden'||state.loading||state.liveRefreshing)return;
+    state.liveRefreshing=true;
+    // Check today and yesterday to catch fixtures around ESPN/device timezone boundaries.
     const now=new Date(),dateKeys=[dateKey(now)];
-    for(const offset of [-1,1]){const d=new Date(now);d.setDate(d.getDate()+offset);dateKeys.push(dateKey(d));}
+    const yesterday=new Date(now);yesterday.setDate(yesterday.getDate()-1);dateKeys.push(dateKey(yesterday));
     const jobs=LEAGUES.flatMap(league=>dateKeys.map(day=>({league,day})));
-    const results=await limitedMap(jobs,8,async job=>{
+    const results=await limitedMap(jobs,16,async job=>{
       const r=await fetch(API+'/'+job.league.path+'/scoreboard?dates='+job.day+'&limit=500',{headers:{Accept:'application/json'},cache:'no-store'});
       if(!r.ok)throw new Error('HTTP '+r.status);const data=await r.json();return(data.events||[]).map(e=>eventFrom(e,job.league)).filter(Boolean);
     });
     let ok=0;const updates=new Map();for(const result of results)if(Array.isArray(result)){ok++;for(const e of result)updates.set(e.id,e);}
-    if(!ok){$('updated-at').textContent='НЕТ СВЯЗИ С LIVE-ИСТОЧНИКОМ';return;}
+    if(!ok){$('updated-at').textContent='НЕТ СВЯЗИ С LIVE-ИСТОЧНИКОМ';state.liveRefreshing=false;return;}
     const merged=new Map(state.events.map(e=>[e.id,e]));
     for(const[id,e]of updates)merged.set(id,{...merged.get(id),...e});
     state.events=Array.from(merged.values()).sort((a,b)=>new Date(a.date)-new Date(b.date));
-    state.liveUpdated=new Date();$('updated-at').textContent='LIVE · '+state.liveUpdated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});render();
+    state.liveUpdated=new Date();$('updated-at').textContent='LIVE · '+state.liveUpdated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});state.liveRefreshing=false;render();
   }
   function resetFilters(){state.country='all';state.league='all';state.search='';$('search').value='';populateFilters();render();}
   $('refresh').addEventListener('click',loadFixtures);
