@@ -81,10 +81,29 @@
   }
   function openForecast(e){
     ensureForecastModal();
-    const modal=$('forecast-modal'),model=buildForecast(e);
-    $('forecast-title').textContent=e.home.name+' — '+e.away.name;
-    $('forecast-subtitle').textContent=e.league+' · '+new Date(e.date).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
-    $('forecast-body').innerHTML='<div class="forecast-bookmakers"><b>КОЭФФИЦИЕНТЫ БУКМЕКЕРОВ</b><span>Реальная линия пока не подключена</span><small>Бесплатный безлимитный источник с разрешённым автоматическим доступом к российским БК не подтверждён. Поэтому здесь не показываются вымышленные коэффициенты. Подключим только проверенный источник с указанием букмекера и времени обновления.</small></div><div class="forecast-confidence"><span>УВЕРЕННОСТЬ ПРОГНОЗА</span><b>'+model.confidence+'</b></div>'+model.picks.map((p,i)=>'<article class="prediction-card"><div class="prediction-number">ВАРИАНТ '+(i+1)+'</div><h3>'+esc(p.name)+'</h3><div class="prediction-metrics"><div><small>ВЕРОЯТНОСТЬ</small><b>'+Math.round(p.prob*100)+'%</b></div><div><small>ЧЕСТНЫЙ КОЭФФИЦИЕНТ</small><b>'+p.fair.toFixed(2)+'</b></div></div><p>Расчётный коэффициент безубыточности: <b>'+p.fair.toFixed(2)+'</b>. Коэффициент букмекера пока не подключён, преимущество над линией не рассчитано.</p></article>').join('')+'<div class="forecast-factors"><b>Что учтено</b><span>Базовое преимущество домашней площадки'+(model.hasForm?' и сезонный баланс побед/поражений из карточки ESPN.':'.')+'</span><b>Что не учтено</b><span>xG, последние матчи, личные встречи, травмы, составы, отдых, погода и движение букмекерской линии.</span></div>';
+    const modal=$('forecast-modal'),model=buildForecast(e),date=new Date(e.date);
+    const dateText=date.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
+    const timeText=date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+    const status=e.live?(e.displayClock||e.detail||'Идёт матч'):e.completed?(e.detail||'Матч завершён'):'Начало матча';
+    const hasScore=e.home.score!=null&&e.away.score!=null;
+    const score=hasScore?esc(e.home.score)+' : '+esc(e.away.score):'— : —';
+    const logo=(team)=>team.logo?'<img src="'+esc(team.logo)+'" alt="" onerror="this.style.display=\'none\'">':'<span class="forecast-team-fallback">'+esc((team.name||'?').slice(0,1))+'</span>';
+    $('forecast-title').textContent='Прогноз на матч';
+    $('forecast-subtitle').textContent=e.league+' · '+(e.kind==='hockey'?'Хоккей':'Футбол');
+    const reasons=model.hasForm?'С учётом домашнего преимущества и сезонного баланса команд.':'Базовая оценка по средним голам и фактору домашнего поля.';
+    $('forecast-body').innerHTML=
+      '<section class="forecast-match-hero">'+
+        '<div class="forecast-match-meta"><span>'+esc(dateText)+' · '+timeText+'</span><b class="'+(e.live?'forecast-live':'')+'">'+esc(status)+'</b></div>'+
+        '<div class="forecast-versus">'+
+          '<div class="forecast-side">'+logo(e.home)+'<b>'+esc(e.home.name)+'</b><small>Хозяева</small></div>'+
+          '<div class="forecast-score">'+score+'</div>'+
+          '<div class="forecast-side">'+logo(e.away)+'<b>'+esc(e.away.name)+'</b><small>Гости</small></div>'+
+        '</div>'+
+        '<div class="forecast-match-footer">'+(e.live?'МАТЧ ИДЁТ':e.completed?'РЕЗУЛЬТАТ МАТЧА':'ПРЕДМАТЧЕВЫЙ ПРОГНОЗ')+'</div>'+
+      '</section>'+
+      '<div class="forecast-picks-heading"><b>ВЕРОЯТНЫЕ ИСХОДЫ</b><span>Оценка модели</span></div>'+
+      model.picks.map((p,i)=>'<article class="prediction-card"><div class="prediction-number">ПРОГНОЗ '+(i+1)+'</div><h3>'+esc(p.name)+'</h3><div class="prediction-metrics"><div><small>ВЕРОЯТНОСТЬ</small><b>'+Math.round(p.prob*100)+'%</b></div><div><small>РАСЧЁТНЫЙ КОЭФФИЦИЕНТ</small><b>'+p.fair.toFixed(2)+'</b></div></div><p>'+reasons+'</p></article>').join('')+
+      '<div class="forecast-confidence"><span>ТОЧНОСТЬ ОЦЕНКИ</span><b>'+model.confidence+'</b></div>';
     modal.hidden=false;
   }
   function eventFrom(raw,league){
