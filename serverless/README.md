@@ -1,57 +1,69 @@
-# Serverless: схема интеграции
+# Telegram Serverless для AgentPrognoz
 
-Этот каталог пока содержит только документацию. Реализация зависит от выбранного провайдера.
+Проект использует официальный Telegram Serverless (tgcloud). Отдельный VPS, собственный webhook endpoint и ручная проверка initData не нужны.
 
-## Рекомендуемая схема
+## Структура
 
-```
-Telegram Bot
-   | webhook updates
-   v
-Serverless function: /api/telegram-webhook
-   | Telegram Bot API (secret token)
-   v
-Telegram
+- `public/` — статический Mini App frontend.
+- `tgcloud/handlers/message.js` — обработчик команды /start.
+- `tgcloud/endpoints/getProfile.js` — защищённый endpoint профиля.
+- `tgcloud/schema.js` — место для будущих таблиц SQLite.
+- `tgcloud.jsonc` — конфигурация публикации frontend.
 
-Telegram Mini App (index.html)
-   | HTTPS fetch
-   v
-Serverless function: /api/*
-   | validate initData, business logic
-   v
-Database / external forecast providers
+## Подключить проект к своему боту
+
+В терминале, в корне клонированного репозитория (Node.js 18+):
+
+```bash
+npm create @tgcloud/bot .
 ```
 
-## Переменные окружения
+Команда добавляет CLI и недостающие файлы, не перезаписывая существующие. Затем:
 
-Создайте их в панели serverless-провайдера, не в репозитории:
+```bash
+npx tgcloud login
+npx tgcloud status
+```
 
-- `TELEGRAM_BOT_TOKEN` — токен от BotFather.
-- `TELEGRAM_WEBHOOK_SECRET` — случайная длинная строка для проверки заголовка webhook.
-- `APP_BASE_URL` — публичный HTTPS URL приложения.
-- `ALLOWED_ORIGIN` — домен Mini App для CORS, если API размещён отдельно.
+Вставьте CLI Access Token из @BotFather → ваш бот → Serverless → CLI Access → Access token. Это отдельный токен формата `app<id>:<secret>`, не Bot Token. Не присылайте его в чат и не коммитьте в Git.
 
-## Порядок запуска
+## Проверка и публикация
 
-1. Опубликовать статические файлы Mini App на HTTPS-хостинге.
-2. Создать serverless endpoint для webhook Telegram.
-3. Проверять секрет webhook через заголовок `X-Telegram-Bot-Api-Secret-Token`.
-4. Отвечать Telegram быстро (HTTP 200); тяжёлые задачи выполнять асинхронно.
-5. Создать API endpoint для Mini App.
-6. На каждом защищённом запросе отправлять с клиента `Telegram.WebApp.initData` в заголовке, например `Authorization: tma <initData>`.
-7. На сервере проверять подпись `initData` по официальному алгоритму Telegram и проверять `auth_date`. Не использовать `initDataUnsafe` как доказательство личности.
-8. После проверки извлекать Telegram user ID и применять бизнес-логику.
-9. Настроить webhook через метод Telegram Bot API `setWebhook`, указав HTTPS URL функции и `secret_token`.
+```bash
+npx tgcloud run handlers/message '{ chat: { id: 123 }, text: "/start", from: { first_name: "Test" } }'
+npx tgcloud run endpoints/getProfile '{}' --ctx '{ initData: { user: { id: 123, first_name: "Test" } } }'
+npx tgcloud push
+```
 
-## Ключевые правила безопасности
+После push CLI выведет URL Mini App вида `https://app<app_id>.tgcloud.ai/`. Скопируйте именно фактический URL из вывода CLI.
 
-- Не публиковать bot token, webhook secret и ключи сторонних API.
-- Не хранить секреты в клиентском коде.
-- Ограничивать CORS своим доменом.
-- Проверять входные данные и права пользователя на сервере.
-- Для длительных вычислений использовать очередь/фоновые задачи, а не держать webhook открытым.
-- Хранение состояния и расписаний выносить в базу данных или managed KV/storage; файловая система serverless обычно не подходит для постоянных данных.
+## Привязать Mini App в BotFather
 
-## Что нужно уточнить перед реализацией
+1. Откройте @BotFather и выберите бота.
+2. Используйте `/setmenubutton` (или настройки Main Mini App, если хотите отдельную кнопку запуска в профиле бота).
+3. Укажите текст кнопки, например «Открыть приложение».
+4. Вставьте фактический HTTPS URL, полученный после `npx tgcloud push`.
+5. Откройте бота, отправьте `/start`, затем запустите приложение кнопкой меню.
 
-Название serverless-платформы и её ограничения (runtime, регион, лимиты времени выполнения, cron/queues, переменные окружения). После этого можно добавить точные файлы конфигурации, endpoint webhook и API без предположений о хостинге.
+## Что уже реализовано
+
+- Telegram Serverless получает команду `/start` и отвечает приветствием.
+- Mini App размещается на инфраструктуре Telegram Serverless.
+- Mini App вызывает endpoint `getProfile`.
+- Платформа сама проверяет initData и передаёт подтверждённого пользователя в `ctx.initData.user`.
+- Backend возвращает только базовые поля профиля; прогнозы и сбор пользовательской статистики пока не реализованы.
+
+## Разработка
+
+После изменения frontend снова выполните `npx tgcloud push`: здесь нет отдельной папки build, так как `static.source` указывает прямо на `public`.
+
+После изменения модулей в `tgcloud/` используйте `npx tgcloud status`, затем `npx tgcloud push`.
+
+Когда появится необходимость хранить пользовательские данные, объявите таблицы в `tgcloud/schema.js`, затем выполните `npx tgcloud push` и отдельно `npx tgcloud migrate`. Миграция требует просмотра и подтверждения.
+
+## Безопасность
+
+- Никогда не помещайте Bot Token или CLI Access Token в frontend, репозиторий или сообщения.
+- Не используйте `initDataUnsafe` как подтверждение личности.
+- Для Mini App endpoint используйте `ctx.initData`: Telegram Serverless проверяет подпись до вызова endpoint.
+- Не создавайте свой webhook через setWebhook: Serverless управляет webhook на основе активных handlers.
