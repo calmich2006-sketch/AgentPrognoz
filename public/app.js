@@ -16,7 +16,7 @@
   ];
 
   const $ = id => document.getElementById(id);
-  const state = { sport:'all', date:'all', country:'all', league:'all', search:'', events:[], loading:true, error:false, updated:null };
+  const state = { sport:'all', date:'all', country:'all', league:'all', search:'', liveOnly:false, events:[], loading:true, error:false, updated:null, liveUpdated:null, liveTimer:null };
   const dateKey = date => [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('');
   const localDateKey = value => { const d = new Date(value); return dateKey(d); };
   const dateFromKey = key => new Date(Number(key.slice(0,4)),Number(key.slice(4,6))-1,Number(key.slice(6,8)));
@@ -41,6 +41,7 @@
       away:{name:away.team?.displayName || away.team?.name || 'Гости',logo:away.team?.logo,score:away.score},
       state:type.state || 'pre', completed:!!type.completed, live:type.state==='in',
       detail:type.shortDetail || type.detail || type.description || '',
+      displayClock:status.displayClock || status.display_clock || '', period:status.period || status.periodNumber || 0,
       venue:comp?.venue?.fullName || ''
     };
   }
@@ -79,6 +80,7 @@
       if(state.date!=='all'&&event.day!==state.date)return false;
       if(state.country!=='all'&&event.country!==state.country)return false;
       if(state.league!=='all'&&event.league!==state.league)return false;
+      if(state.liveOnly&&!event.live)return false;
       if(state.search){const hay=[event.home.name,event.away.name,event.league,event.country].join(' ').toLocaleLowerCase('ru');if(!hay.includes(state.search.toLocaleLowerCase('ru')))return false;}
       return true;
     });
@@ -114,13 +116,16 @@
     const d=new Date(event.date),time=d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
     const hasScore=event.live||event.completed||event.home.score!=null||event.away.score!=null;
     const status=event.live?'LIVE':event.completed?(event.detail||'Завершён'):event.detail&&event.detail!=='Scheduled'?event.detail:'НАЧАЛО';
-    return '<article class="match-card"><div class="match-time"><b>'+time+'</b><small>'+(event.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+'</small></div><div class="teams">'+teamMarkup(event.away,event.away.score,hasScore)+teamMarkup(event.home,event.home.score,hasScore)+'</div><div class="match-state '+(event.live?'live':'')+'"><b>'+(event.live?'● '+status:esc(status))+'</b></div></article>';
+    const period=event.kind==='hockey'?(event.period?event.period+'-й период':'Хоккей'):'';
+    const clock=event.live?(event.displayClock||event.detail||'Идёт матч'):'';
+    return '<article class="match-card"><div class="match-time"><b>'+time+'</b><small>'+(event.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+'</small></div><div class="teams">'+teamMarkup(event.away,event.away.score,hasScore)+teamMarkup(event.home,event.home.score,hasScore)+'</div><div class="match-state '+(event.live?'live':'')+'"><b>'+(event.live?'● LIVE':esc(status))+'</b>'+(event.live?'<span class="live-clock">'+esc(clock)+'</span>'+(period?'<span class="live-period">'+esc(period)+'</span>':''):'')+'</div></article>';
   }
 
   function render() {
     renderDates();
+    const liveButton=$('live-filter'); if(liveButton){liveButton.classList.toggle('active',state.liveOnly);liveButton.setAttribute('aria-pressed',String(state.liveOnly));}
     document.querySelectorAll('.sport-tab').forEach(button=>button.classList.toggle('active',button.dataset.sport===state.sport));
-    $('results-title').textContent=state.date==='all'?'Все матчи':fullDay(dateFromKey(state.date));
+    $('results-title').textContent=state.liveOnly?'Матчи в прямом эфире':state.date==='all'?'Все матчи':fullDay(dateFromKey(state.date));
     if(state.loading){$('matches').innerHTML='<div class="loading"><span class="spinner"></span><b>Загружаем расписание</b><small>Собираем матчи из спортивных лиг</small></div>';$('match-count').textContent='…';return;}
     if(state.error){$('matches').innerHTML='<div class="error"><b>Не удалось загрузить расписание</b><small>Источник временно не отвечает. Проверьте подключение и попробуйте ещё раз.</small><button class="retry" id="retry">Повторить загрузку</button></div>';$('match-count').textContent='—';return;}
     const events=filtered();
@@ -136,6 +141,35 @@
     }).join('');
   }
 
+
+  async function refreshLiveScores() {
+    if (document.visibilityState === 'hidden' || state.loading) return;
+    const today=dateKey(new Date());
+    const results=await limitedMap(LEAGUES,5,async league=>{
+      const response=await fetch(API+'/'+league.path+'/scoreboard?dates='+today+'&limit=100',{headers:{Accept:'application/json'},cache:'no-store'});
+      if(!response.ok) throw new Error('HTTP '+response.status);
+      const data=await response.json();
+      return (data.events||[]).map(event=>eventFrom(event,league)).filter(Boolean);
+    });
+    let successful=0;
+    const updates=new Map();
+    for(const result of results){if(Array.isArray(result)){successful++;for(const event of result)updates.set(event.id,event);}}
+    if(!successful)return;
+    const existing=new Map(state.events.map(event=>[event.id,event]));
+    for(const [id,event] of updates) existing.set(id,{...existing.get(id),...event});
+    state.events=Array.from(existing.values()).sort((a,b)=>new Date(a.date)-new Date(b.date));
+    state.liveUpdated=new Date();
+    $('updated-at').textContent='LIVE · '+state.liveUpdated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    render();
+  }
+
+  function startLiveUpdates() {
+    if(state.liveTimer)clearInterval(state.liveTimer);
+    state.liveTimer=setInterval(refreshLiveScores,20000);
+  }
+
+  $('live-filter').addEventListener('click',()=>{state.liveOnly=!state.liveOnly;if(state.liveOnly)state.date='all';render();if(state.liveOnly)refreshLiveScores();});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshLiveScores();});
   document.querySelectorAll('.sport-tab').forEach(button=>button.addEventListener('click',()=>{
     state.sport=button.dataset.sport;state.country='all';state.league='all';populateFilters();render();
   }));
@@ -146,5 +180,5 @@
   $('refresh').addEventListener('click',loadFixtures);
   $('matches').addEventListener('click',event=>{if(event.target.id==='retry')loadFixtures();});
 
-  loadFixtures();
+  loadFixtures().then(()=>{startLiveUpdates();refreshLiveScores();});
 })();
