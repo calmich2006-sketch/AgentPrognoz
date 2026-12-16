@@ -53,7 +53,7 @@
     return{id:league.path+':'+raw.id,rawId:raw.id,date:raw.date,day:localDateKey(raw.date),league:league.name,country:league.country,flag:league.flag,kind:league.kind,
       home:{name:home.team?.displayName||home.team?.name||'Хозяева',logo:home.team?.logo,score:home.score},
       away:{name:away.team?.displayName||away.team?.name||'Гости',logo:away.team?.logo,score:away.score},
-      state:type.state||'pre',completed:!!type.completed,live:type.state==='in',detail:type.shortDetail||type.detail||type.description||'',
+      state:type.state||'pre',completed:!!type.completed,live:type.state==='in'||type.name==='STATUS_IN_PROGRESS'||type.name==='STATUS_HALFTIME',detail:type.shortDetail||type.detail||type.description||'',
       displayClock:status.displayClock||status.display_clock||'',period:status.period||status.periodNumber||0};
   }
   async function limitedMap(items,limit,worker){
@@ -138,14 +138,19 @@
   }
   async function refreshLiveScores(){
     if(document.visibilityState==='hidden'||state.loading)return;
-    const today=dateKey(new Date());
-    const results=await limitedMap(LEAGUES,5,async l=>{
-      const r=await fetch(API+'/'+l.path+'/scoreboard?dates='+today+'&limit=500',{headers:{Accept:'application/json'},cache:'no-store'});
-      if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();return(d.events||[]).map(e=>eventFrom(e,l)).filter(Boolean);
+    // ESPN date filters can follow a different timezone from the device.
+    // Check adjacent calendar dates so late-night and cross-midnight fixtures aren't missed.
+    const now=new Date(),dateKeys=[dateKey(now)];
+    for(const offset of [-1,1]){const d=new Date(now);d.setDate(d.getDate()+offset);dateKeys.push(dateKey(d));}
+    const jobs=LEAGUES.flatMap(league=>dateKeys.map(day=>({league,day})));
+    const results=await limitedMap(jobs,8,async job=>{
+      const r=await fetch(API+'/'+job.league.path+'/scoreboard?dates='+job.day+'&limit=500',{headers:{Accept:'application/json'},cache:'no-store'});
+      if(!r.ok)throw new Error('HTTP '+r.status);const data=await r.json();return(data.events||[]).map(e=>eventFrom(e,job.league)).filter(Boolean);
     });
-    let ok=0;const updates=new Map();for(const r of results)if(Array.isArray(r)){ok++;for(const e of r)updates.set(e.id,e);}
-    if(!ok)return;
-    const merged=new Map(state.events.map(e=>[e.id,e]));for(const[id,e]of updates)merged.set(id,{...merged.get(id),...e});
+    let ok=0;const updates=new Map();for(const result of results)if(Array.isArray(result)){ok++;for(const e of result)updates.set(e.id,e);}
+    if(!ok){$('updated-at').textContent='НЕТ СВЯЗИ С LIVE-ИСТОЧНИКОМ';return;}
+    const merged=new Map(state.events.map(e=>[e.id,e]));
+    for(const[id,e]of updates)merged.set(id,{...merged.get(id),...e});
     state.events=Array.from(merged.values()).sort((a,b)=>new Date(a.date)-new Date(b.date));
     state.liveUpdated=new Date();$('updated-at').textContent='LIVE · '+state.liveUpdated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});render();
   }
