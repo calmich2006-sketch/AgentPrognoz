@@ -36,7 +36,7 @@
     {sport:'hockey',path:'hockey/nhl',name:'NHL',country:'США / Канада',flag:'NHL',kind:'hockey'}
   ];
   const $=id=>document.getElementById(id);
-  const state={sport:'all',date:'today',status:'all',country:'all',league:'all',search:'',events:[],loading:true,error:false,updated:null,liveUpdated:null,liveTimer:null,liveRefreshing:false};
+  const state={sport:'all',date:'today',status:'all',country:'all',league:'all',search:'',sort:'asc',events:[],loading:true,error:false,updated:null,liveUpdated:null,liveTimer:null,liveRefreshing:false};
   const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('');
   const localDateKey=v=>dateKey(new Date(v));
   const dateFromKey=k=>new Date(Number(k.slice(0,4)),Number(k.slice(4,6))-1,Number(k.slice(6,8)));
@@ -114,7 +114,7 @@
       if(state.status==='finished'&&!e.completed)return false;
       if(state.search&&!([e.home.name,e.away.name,e.league,e.country].join(' ').toLocaleLowerCase('ru').includes(state.search.toLocaleLowerCase('ru'))))return false;
       return true;
-    });
+    }).sort((a,b)=>{const diff=new Date(a.date)-new Date(b.date);return state.sort==='desc'?-diff:diff;});
   }
   function populateFilters(){
     const visible=LEAGUES.filter(l=>state.sport==='all'||l.kind===state.sport);
@@ -148,7 +148,7 @@
     renderDates();
     document.querySelectorAll('.sport-tab').forEach(b=>b.classList.toggle('active',b.dataset.sport===state.sport));
     document.querySelectorAll('.status-tab').forEach(b=>b.classList.toggle('active',b.dataset.status===state.status));
-    const activeFilters=state.country!=='all'||state.league!=='all';$('filter-details').classList.toggle('has-filter',activeFilters);
+    const activeFilters=state.country!=='all'||state.league!=='all';$('filter-details').classList.toggle('has-filter',activeFilters);$('filter-count').textContent=activeFilters?'· '+(Number(state.country!=='all')+Number(state.league!=='all')):'';$('filter-count').hidden=!activeFilters;
     $('live-count').textContent=state.events.filter(e=>e.live).length;
     $('clear-search').hidden=!state.search;
     $('results-title').textContent=state.status==='live'?'Прямой эфир':state.status==='upcoming'?'Предстоящие матчи':state.status==='finished'?'Завершённые матчи':state.date==='today'?'Сегодня':state.date==='all'?'Ближайшие матчи':fullDay(dateFromKey(state.date));
@@ -182,8 +182,9 @@
     state.events=Array.from(merged.values()).sort((a,b)=>new Date(a.date)-new Date(b.date));
     state.liveUpdated=new Date();$('updated-at').textContent='LIVE · '+state.liveUpdated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});state.liveRefreshing=false;render();
   }
-  function resetFilters(){state.country='all';state.league='all';state.search='';$('search').value='';populateFilters();render();}
+  function resetFilters(){state.country='all';state.league='all';state.search='';$('search').value='';populateFilters();render();$('filter-details').open=false;}
   $('refresh').addEventListener('click',loadFixtures);
+  $('sort-order').addEventListener('change',e=>{state.sort=e.target.value;render();});
   $('live-count').closest('.live-summary').addEventListener('click',()=>{state.status=state.status==='live'?'all':'live';if(state.status==='live')state.date='all';render();});
   document.querySelectorAll('.sport-tab').forEach(b=>b.addEventListener('click',()=>{state.sport=b.dataset.sport;state.country='all';state.league='all';populateFilters();render();}));
   document.querySelectorAll('.status-tab').forEach(b=>b.addEventListener('click',()=>{const next=b.dataset.status;state.status=(next==='live'&&state.status==='live')?'all':next;if(state.status==='live')state.date='all';render();}));
