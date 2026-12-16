@@ -106,14 +106,28 @@
       '<div class="forecast-confidence"><span>ТОЧНОСТЬ ОЦЕНКИ</span><b>'+model.confidence+'</b></div>';
     modal.hidden=false;
   }
+  const TEAM_RU={
+    'Arsenal':'Арсенал','Chelsea':'Челси','Liverpool':'Ливерпуль','Manchester City':'Манчестер Сити','Manchester United':'Манчестер Юнайтед','Tottenham Hotspur':'Тоттенхэм','Newcastle United':'Ньюкасл','Aston Villa':'Астон Вилла','West Ham United':'Вест Хэм','Brighton & Hove Albion':'Брайтон','Everton':'Эвертон','Leicester City':'Лестер','Wolverhampton Wanderers':'Вулверхэмптон','Crystal Palace':'Кристал Пэлас','Nottingham Forest':'Ноттингем Форест','Fulham':'Фулхэм','Brentford':'Брентфорд','Bournemouth':'Борнмут','Ipswich Town':'Ипсвич','Southampton':'Саутгемптон',
+    'Real Madrid':'Реал Мадрид','Barcelona':'Барселона','Atletico Madrid':'Атлетико Мадрид','Atlético Madrid':'Атлетико Мадрид','Sevilla':'Севилья','Valencia':'Валенсия','Villarreal':'Вильярреал','Real Sociedad':'Реал Сосьедад','Athletic Club':'Атлетик Бильбао','Girona':'Жирона','Real Betis':'Бетис',
+    'Bayern Munich':'Бавария','Borussia Dortmund':'Боруссия Дортмунд','Bayer Leverkusen':'Байер','RB Leipzig':'РБ Лейпциг','Eintracht Frankfurt':'Айнтрахт','Stuttgart':'Штутгарт','Inter Milan':'Интер','Inter':'Интер','AC Milan':'Милан','Milan':'Милан','Juventus':'Ювентус','Napoli':'Наполи','Roma':'Рома','Lazio':'Лацио','Atalanta':'Аталанта','Fiorentina':'Фиорентина',
+    'Paris Saint-Germain':'Пари Сен-Жермен','Paris Saint Germain':'Пари Сен-Жермен','Marseille':'Марсель','Monaco':'Монако','Lyon':'Лион','Lille':'Лилль',
+    'Ajax':'Аякс','PSV Eindhoven':'ПСВ','Feyenoord':'Фейеноорд','Benfica':'Бенфика','Porto':'Порту','Sporting CP':'Спортинг','Celtic':'Селтик','Rangers':'Рейнджерс',
+    'Real Salt Lake':'Реал Солт-Лейк','Inter Miami CF':'Интер Майами','LA Galaxy':'Лос-Анджелес Гэлакси','New York City FC':'Нью-Йорк Сити','Seattle Sounders FC':'Сиэтл Саундерс',
+    'Florida Panthers':'Флорида Пантерз','Boston Bruins':'Бостон Брюинз','Toronto Maple Leafs':'Торонто Мейпл Лифс','New York Rangers':'Нью-Йорк Рейнджерс','Edmonton Oilers':'Эдмонтон Ойлерз','Colorado Avalanche':'Колорадо Эвеланш','Dallas Stars':'Даллас Старз','Vegas Golden Knights':'Вегас Голден Найтс','Tampa Bay Lightning':'Тампа-Бэй Лайтнинг','Chicago Blackhawks':'Чикаго Блэкхокс','Pittsburgh Penguins':'Питтсбург Пингвинз','Washington Capitals':'Вашингтон Кэпиталз'
+  };
+  function russianTeamName(name){
+    if(!name)return name;
+    if(TEAM_RU[name])return TEAM_RU[name];
+    return name.replace(/\\b(FC|CF|AFC|SC|AC|Club|Football Club)\\b/gi,'').replace(/\\s+/g,' ').trim();
+  }
   function eventFrom(raw,league){
     const comp=raw.competitions?.[0],sides=comp?.competitors||[];
     const home=sides.find(x=>x.homeAway==='home')||sides[0],away=sides.find(x=>x.homeAway==='away')||sides[1];
     if(!home||!away||!raw.date)return null;
     const status=comp?.status||raw.status||{},type=status.type||{};
     return{id:league.path+':'+raw.id,rawId:raw.id,date:raw.date,day:localDateKey(raw.date),league:league.name,country:league.country,flag:league.flag,kind:league.kind,
-      home:{name:home.team?.displayName||home.team?.name||'Хозяева',logo:home.team?.logo,score:home.score,record:home.records?.[0]?.summary||home.record?.summary||null},
-      away:{name:away.team?.displayName||away.team?.name||'Гости',logo:away.team?.logo,score:away.score,record:away.records?.[0]?.summary||away.record?.summary||null},
+      home:{name:russianTeamName(home.team?.displayName||home.team?.name||'Хозяева'),logo:home.team?.logo,score:home.score,record:home.records?.[0]?.summary||home.record?.summary||null},
+      away:{name:russianTeamName(away.team?.displayName||away.team?.name||'Гости'),logo:away.team?.logo,score:away.score,record:away.records?.[0]?.summary||away.record?.summary||null},
       state:type.state||'pre',completed:!!type.completed,live:type.state==='in'||type.name==='STATUS_IN_PROGRESS'||type.name==='STATUS_HALFTIME',detail:type.shortDetail||type.detail||type.description||'',
       displayClock:status.displayClock||status.display_clock||'',period:status.period||status.periodNumber||0};
   }
@@ -216,7 +230,7 @@
     return '<article class="match-card '+(e.live?'is-live':'')+'" data-match-id="'+esc(e.id)+'" tabindex="0" role="button" aria-label="Открыть прогноз: '+esc(e.home.name)+' — '+esc(e.away.name)+'">'+
       '<div class="match-card-top"><span class="match-time"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'+time+'</span>'+
       '<span class="match-state '+(e.live?'live':'')+'"><i></i><b>'+(e.live?'LIVE':esc(label))+'</b>'+(e.live?'<small>'+esc(clock)+(period?' · '+esc(period):'')+'</small>':'')+'</span></div>'+
-      '<div class="matchup">'+team(e.home,'home')+'<div class="match-center">'+score+'<small>'+(e.live?'ИДЁТ МАТЧ':e.completed?'ФИНАЛ':'НАЧАЛО В '+time)+'</small></div>'+team(e.away,'away')+'</div>'+
+      '<div class="matchup">'+team(e.home,'home')+'<div class="match-center">'+score+'</div>'+team(e.away,'away')+'</div>'+
       '<div class="match-card-bottom"><span>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+' <i>·</i> '+esc(e.league)+'</span><b>ПРОГНОЗ И АНАЛИЗ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></b></div>'+
       '</article>';
   }
@@ -333,7 +347,7 @@
   $('date-strip').addEventListener('click',e=>{const b=e.target.closest('[data-date]');if(!b)return;state.date=b.dataset.date;render();});
   $('country-filter').addEventListener('change',e=>{state.country=e.target.value;state.league='all';populateFilters();render();});
   $('league-filter').addEventListener('change',e=>{state.league=e.target.value;render();});
-  $('search').addEventListener('input',e=>{state.search=e.target.value.trim();render();});
+  let searchTimer=null;\n  $('search').addEventListener('input',e=>{state.search=e.target.value.trim();clearTimeout(searchTimer);searchTimer=setTimeout(()=>{if(state.view==='matches')render();else renderLeagueCatalog();},140);});
   $('search').addEventListener('blur',()=>{if(!state.search)stickyControls.classList.remove('search-expanded');});
   $('clear-search').addEventListener('click',()=>{$('search').value='';state.search='';render();$('search').focus();});
   $('reset-filters').addEventListener('click',resetFilters);
