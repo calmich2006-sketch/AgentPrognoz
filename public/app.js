@@ -36,7 +36,7 @@
     {sport:'hockey',path:'hockey/nhl',name:'NHL',country:'США / Канада',flag:'NHL',kind:'hockey'}
   ];
   const $=id=>document.getElementById(id);
-  const state={sport:'all',date:'today',status:'all',country:'all',league:'all',search:'',sort:'asc',events:[],loading:true,error:false,updated:null,liveUpdated:null,liveTimer:null,liveRefreshing:false};
+  const state={sport:'all',date:'today',status:'all',country:'all',league:'all',search:'',sort:'asc',events:[],loading:true,fetching:false,error:false,updated:null,liveUpdated:null,liveTimer:null,liveRefreshing:false};
   const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('');
   const localDateKey=v=>dateKey(new Date(v));
   const dateFromKey=k=>new Date(Number(k.slice(0,4)),Number(k.slice(4,6))-1,Number(k.slice(6,8)));
@@ -123,7 +123,7 @@
   }
   async function loadFixtures(){
     if(state.loading&&state.events.length)return;
-    state.loading=true;state.error=false;render();
+    state.loading=true;state.fetching=true;state.error=false;render();
     const todayJobs=LEAGUES.map(league=>({league,day:days[0]}));
     const laterJobs=[...LEAGUES.map(league=>({league,day:(()=>{const d=new Date();d.setDate(d.getDate()-1);return dateKey(d)})()})),...LEAGUES.flatMap(league=>days.slice(1).map(day=>({league,day})))];
     let failures=0,completed=0;
@@ -147,6 +147,7 @@
     if(!state.liveTimer){state.liveTimer=setInterval(refreshLiveScores,30000);refreshLiveScores();}
     // Historical timezone edge and the rest of the week are fetched quietly in the background.
     await runBatch(laterJobs,6,false);
+    state.fetching=false;
     state.error=state.events.length===0&&failures===todayJobs.length+laterJobs.length;
     state.updated=new Date();
     $('updated-at').textContent=state.error?'ИСТОЧНИК ВРЕМЕННО НЕДОСТУПЕН':'ОБНОВЛЕНО '+state.updated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
@@ -201,7 +202,7 @@
     $('live-count').textContent=state.events.filter(e=>e.live).length;
     $('clear-search').hidden=!state.search;
     $('results-title').textContent=state.status==='live'?'Прямой эфир':state.status==='upcoming'?'Предстоящие матчи':state.status==='finished'?'Завершённые матчи':state.date==='today'?'Сегодня':state.date==='all'?'Ближайшие матчи':fullDay(dateFromKey(state.date));
-    if(state.loading&&!state.events.length){$('matches').innerHTML='<div class="loading"><span class="spinner"></span><b>Загружаем матчи</b><small>Подключаем спортивные лиги</small></div>';$('match-count').textContent='…';return;}
+    if((state.loading||state.fetching)&&!state.events.length){$('matches').innerHTML='<div class="loading"><span class="spinner"></span><b>Пожалуйста, подождите</b><small>Загружаем расписание матчей. Это может занять несколько секунд.</small><span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>';$('match-count').textContent='…';return;}
     if(state.error){$('matches').innerHTML='<div class="error"><b>Не удалось загрузить матчи</b><small>Источник временно не отвечает. Проверьте подключение и повторите попытку.</small><button class="retry" id="retry">Повторить</button></div>';$('match-count').textContent='—';return;}
     const events=filtered();$('match-count').textContent=events.length+' '+(events.length===1?'матч':events.length<5?'матча':'матчей');
     if(!events.length){const msg=state.status==='live'?'Сейчас нет матчей в прямом эфире':'По этим параметрам матчей нет';$('matches').innerHTML='<div class="empty"><span class="empty-icon">◷</span><b>'+msg+'</b><small>Измени дату или фильтры — покажем другие матчи.</small></div>';return;}
