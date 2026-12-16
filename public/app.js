@@ -208,10 +208,17 @@
   function card(e){
     const time=new Date(e.date).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
     const has=e.live||e.completed||e.home.score!=null||e.away.score!=null;
-    const label=e.live?'В ЭФИРЕ':e.completed?(e.detail||'Завершён'):e.detail&&e.detail!=='Scheduled'?e.detail:'Начало';
+    const label=e.live?'В ЭФИРЕ':e.completed?(e.detail||'Завершён'):e.detail&&e.detail!=='Scheduled'?e.detail:'Матч скоро начнётся';
     const period=e.kind==='hockey'?(e.period?e.period+'-й период':''):'';
     const clock=e.live?(e.displayClock||e.detail||'Идёт матч'):'';
-    return'<article class="match-card '+(e.live?'is-live':'')+'" data-match-id="'+esc(e.id)+'" tabindex="0" role="button" aria-label="Открыть прогноз: '+esc(e.home.name)+' — '+esc(e.away.name)+'"><div class="match-time"><b>'+time+'</b><small>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+'</small></div><div class="teams">'+teamMarkup(e.away,e.away.score,has)+teamMarkup(e.home,e.home.score,has)+'</div><div class="match-state '+(e.live?'live':'')+'"><b>'+(e.live?'В ЭФИРЕ':esc(label))+'</b>'+(e.live?'<span class="live-clock">'+esc(clock)+'</span>'+(period?'<span class="live-period">'+esc(period)+'</span>':''):'')+'</div></article>';
+    const team=(t,side)=>'<div class="match-team match-team-'+side+'">'+(t.logo?'<img src="'+esc(t.logo)+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">':'<span class="team-logo-placeholder">'+esc((t.name||'?').slice(0,1))+'</span>')+'<b>'+esc(t.name)+'</b></div>';
+    const score=has?'<strong class="match-score">'+esc(e.home.score??'—')+'<i>:</i>'+esc(e.away.score??'—')+'</strong>':'<strong class="match-score upcoming-score">VS</strong>';
+    return '<article class="match-card '+(e.live?'is-live':'')+'" data-match-id="'+esc(e.id)+'" tabindex="0" role="button" aria-label="Открыть прогноз: '+esc(e.home.name)+' — '+esc(e.away.name)+'">'+
+      '<div class="match-card-top"><span class="match-time"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'+time+'</span>'+
+      '<span class="match-state '+(e.live?'live':'')+'"><i></i><b>'+(e.live?'LIVE':esc(label))+'</b>'+(e.live?'<small>'+esc(clock)+(period?' · '+esc(period):'')+'</small>':'')+'</span></div>'+
+      '<div class="matchup">'+team(e.home,'home')+'<div class="match-center">'+score+'<small>'+(e.live?'ИДЁТ МАТЧ':e.completed?'ФИНАЛ':'НАЧАЛО В '+time)+'</small></div>'+team(e.away,'away')+'</div>'+
+      '<div class="match-card-bottom"><span>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+' <i>·</i> '+esc(e.league)+'</span><b>ПРОГНОЗ И АНАЛИЗ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></b></div>'+
+      '</article>';
   }
   function render(){
     renderDates();
