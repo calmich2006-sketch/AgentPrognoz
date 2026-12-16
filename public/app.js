@@ -232,6 +232,37 @@
     state.liveUpdated=new Date();$('updated-at').textContent='ОБНОВЛЕНИЕ СЧЁТА · '+state.liveUpdated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});state.liveRefreshing=false;render();
   }
   function resetFilters(){state.country='all';state.league='all';state.search='';$('search').value='';populateFilters();render();$('filter-details').open=false;}
+  function renderTelegramProfile(){
+    const user=tg?.initDataUnsafe?.user;
+    const name=[user?.first_name,user?.last_name].filter(Boolean).join(' ').trim()||'Пользователь Telegram';
+    $('profile-name').textContent=name;
+    $('profile-username').textContent=user?.username?'@'+user.username:'';
+    const initials=name.split(/\\s+/).slice(0,2).map(x=>x[0]).join('').toLocaleUpperCase('ru')||'?';
+    $('profile-initials').textContent=initials;
+    const photo=$('profile-photo');
+    if(user?.photo_url){
+      photo.onload=()=>{photo.hidden=false;$('profile-initials').hidden=true;};
+      photo.onerror=()=>{photo.hidden=true;$('profile-initials').hidden=false;};
+      photo.src=user.photo_url;
+    }else{photo.hidden=true;$('profile-initials').hidden=false;}
+  }
+  function showPage(page){
+    $('schedule-page').hidden=page!=='schedule';
+    $('forecasts-page').hidden=page!=='forecasts';
+    $('profile-page').hidden=page!=='profile';
+    document.querySelectorAll('.bottom-nav-item').forEach(button=>{
+      const active=button.dataset.page===page;
+      button.classList.toggle('active',active);
+      if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+    });
+    if(page==='profile')renderTelegramProfile();
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  document.querySelector('.bottom-nav').addEventListener('click',event=>{
+    const button=event.target.closest('[data-page]');
+    if(button)showPage(button.dataset.page);
+  });
+  renderTelegramProfile();
   $('refresh').addEventListener('click',loadFixtures);
   $('sort-order').addEventListener('change',e=>{state.sort=e.target.value;render();});
   $('live-count').closest('.live-summary').addEventListener('click',()=>{state.status=state.status==='live'?'all':'live';if(state.status==='live')state.date='all';render();});
