@@ -1,6 +1,6 @@
 (() => {
   const tg=window.Telegram?.WebApp;
-  if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#080b18');tg.setBackgroundColor('#080b18');}catch(_){}}
+  if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#f8f9fc');tg.setBackgroundColor('#f8f9fc');}catch(_){}}
   const API='https://site.api.espn.com/apis/site/v2/sports';
   const LEAGUES=[
     {sport:'football',path:'soccer/eng.1',name:'Премьер-лига',country:'Англия',flag:'ENG',kind:'football'},
