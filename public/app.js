@@ -347,7 +347,8 @@
   $('date-strip').addEventListener('click',e=>{const b=e.target.closest('[data-date]');if(!b)return;state.date=b.dataset.date;render();});
   $('country-filter').addEventListener('change',e=>{state.country=e.target.value;state.league='all';populateFilters();render();});
   $('league-filter').addEventListener('change',e=>{state.league=e.target.value;render();});
-  let searchTimer=null;\n  $('search').addEventListener('input',e=>{state.search=e.target.value.trim();clearTimeout(searchTimer);searchTimer=setTimeout(()=>{if(state.view==='matches')render();else renderLeagueCatalog();},140);});
+  let searchTimer=null;
+  $('search').addEventListener('input',e=>{state.search=e.target.value.trim();clearTimeout(searchTimer);searchTimer=setTimeout(()=>{if(state.view==='matches')render();else renderLeagueCatalog();},140);});
   $('search').addEventListener('blur',()=>{if(!state.search)stickyControls.classList.remove('search-expanded');});
   $('clear-search').addEventListener('click',()=>{$('search').value='';state.search='';render();$('search').focus();});
   $('reset-filters').addEventListener('click',resetFilters);
