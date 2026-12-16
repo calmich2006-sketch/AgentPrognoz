@@ -144,3 +144,37 @@ footer{display:flex;justify-content:space-between;margin-top:30px;padding:15px 2
  .forecast-side b{font-size:11px}
  .forecast-score{font-size:22px}
 }
+
+
+/* Sticky sport, date and filter controls */
+.sticky-match-controls{
+  position:sticky;
+  top:0;
+  z-index:850;
+  margin:0 -16px;
+  padding:10px 16px 9px;
+  background:#F7F5F1F2;
+  border-bottom:1px solid #E8E0D5;
+  box-shadow:0 7px 18px #3029200a;
+  backdrop-filter:blur(16px);
+  -webkit-backdrop-filter:blur(16px);
+}
+.sticky-match-controls .sport-tabs{gap:5px;padding:3px}
+.sticky-match-controls .sport-tab{height:39px}
+.sticky-match-controls .date-section{margin-top:9px}
+.sticky-match-controls .date-strip{padding:7px 1px 2px;gap:7px}
+.sticky-match-controls .date-chip{min-height:54px;flex:0 0 52px}
+.sticky-match-controls .date-chip b{font-size:16px}
+.sticky-match-controls .status-tabs{margin:10px 0 9px}
+.sticky-match-controls .tools-row{margin-bottom:0}
+.sticky-match-controls .filter-panel{z-index:5}
+@media(min-width:753px){
+ .sticky-match-controls{margin-left:0;margin-right:0;border:1px solid #E8E0D5;border-radius:0 0 17px 17px}
+}
+@media(max-width:480px){
+ .sticky-match-controls{margin-left:-16px;margin-right:-16px;padding:8px 16px 8px}
+ .sticky-match-controls .sport-tab{height:37px;font-size:10px}
+ .sticky-match-controls .date-chip{min-height:50px;flex-basis:48px}
+ .sticky-match-controls .status-tabs{gap:6px;margin:8px 0}
+ .sticky-match-controls .status-tab{height:31px;padding:0 11px;font-size:9px}
+}
