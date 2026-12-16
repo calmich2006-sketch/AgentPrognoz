@@ -202,9 +202,10 @@
     $('live-count').textContent=state.events.filter(e=>e.live).length;
     $('clear-search').hidden=!state.search;
     $('results-title').textContent=state.status==='live'?'Прямой эфир':state.status==='upcoming'?'Предстоящие матчи':state.status==='finished'?'Завершённые матчи':state.date==='today'?'Сегодня':state.date==='all'?'Ближайшие матчи':fullDay(dateFromKey(state.date));
-    if((state.loading||state.fetching)&&!state.events.length){$('matches').innerHTML='<div class="loading"><span class="spinner"></span><b>Пожалуйста, подождите</b><small>Загружаем расписание матчей. Это может занять несколько секунд.</small><span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>';$('match-count').textContent='…';return;}
-    if(state.error){$('matches').innerHTML='<div class="error"><b>Не удалось загрузить матчи</b><small>Источник временно не отвечает. Проверьте подключение и повторите попытку.</small><button class="retry" id="retry">Повторить</button></div>';$('match-count').textContent='—';return;}
-    const events=filtered();$('match-count').textContent=events.length+' '+(events.length===1?'матч':events.length<5?'матча':'матчей');
+    const events=filtered();
+    if(!events.length&&(state.loading||state.fetching)){$('matches').innerHTML='<div class="loading"><span class="spinner"></span><b>Пожалуйста, подождите</b><small>Загружаем матчи по выбранным параметрам. Это может занять несколько секунд.</small><span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>';$('match-count').textContent='…';return;}
+    if(!events.length&&state.error){$('matches').innerHTML='<div class="error"><b>Не удалось загрузить матчи</b><small>Источник временно не отвечает. Проверьте подключение и повторите попытку.</small><button class="retry" id="retry">Повторить</button></div>';$('match-count').textContent='—';return;}
+    $('match-count').textContent=events.length+' '+(events.length===1?'матч':events.length<5?'матча':'матчей');
     if(!events.length){const msg=state.status==='live'?'Сейчас нет матчей в прямом эфире':'По этим параметрам матчей нет';$('matches').innerHTML='<div class="empty"><span class="empty-icon">◷</span><b>'+msg+'</b><small>Измени дату или фильтры — покажем другие матчи.</small></div>';return;}
     const groups=new Map();events.forEach(e=>{if(!groups.has(e.day))groups.set(e.day,[]);groups.get(e.day).push(e);});
     $('matches').innerHTML=Array.from(groups.entries()).map(([day,items])=>{
