@@ -1,7 +1,7 @@
 (() => {
   const tg=window.Telegram?.WebApp;
   if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#F7F5F1');tg.setBackgroundColor('#F7F5F1');}catch(_){}}
-  const API='https://site.api.espn.com/apis/site/v2/sports';
+  const API_HOSTS=['https://site.api.espn.com/apis/site/v2/sports','https://site.web.api.espn.com/apis/site/v2/sports'];
   const LEAGUES=[
     {sport:'football',path:'soccer/eng.1',name:'Премьер-лига',country:'Англия',flag:'ENG',kind:'football'},
     {sport:'football',path:'soccer/eng.2',name:'Чемпионшип',country:'Англия',flag:'ENG',kind:'football'},
@@ -109,10 +109,17 @@
     state.events=Array.from(merged.values()).filter(e=>days.includes(e.day)||e.live).sort((a,b)=>new Date(a.date)-new Date(b.date));
   }
   async function fetchLeagueDay(job){
-    const r=await fetch(API+'/'+job.league.path+'/scoreboard?dates='+job.day+'&limit=500',{headers:{Accept:'application/json'},cache:'no-store'});
-    if(!r.ok)throw new Error('HTTP '+r.status);
-    const data=await r.json();
-    return(data.events||[]).map(e=>eventFrom(e,job.league)).filter(Boolean);
+    let lastError=null;
+    for(const host of API_HOSTS){
+      try{
+        const r=await fetch(host+'/'+job.league.path+'/scoreboard?dates='+job.day+'&limit=500',{headers:{Accept:'application/json'},cache:'no-store'});
+        if(!r.ok)throw new Error('HTTP '+r.status);
+        const data=await r.json();
+        if(!Array.isArray(data.events))throw new Error('Некорректный ответ источника');
+        return data.events.map(e=>eventFrom(e,job.league)).filter(Boolean);
+      }catch(error){lastError=error;}
+    }
+    throw lastError||new Error('Все источники ESPN недоступны');
   }
   async function loadFixtures(){
     if(state.loading&&state.events.length)return;
