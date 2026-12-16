@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#101722" />
+  <meta name="theme-color" content="#1b1a24" />
   <meta name="description" content="Футбольные и хоккейные матчи: результаты, расписание и LIVE." />
   <title>Агент Прогноз — спортивные результаты</title>
   <link rel="preconnect" href="https://site.api.espn.com" />
@@ -11,42 +11,45 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
+  <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
   <main class="app">
     <header class="topbar">
       <a class="brand" href="#" aria-label="Агент Прогноз">
-        <span class="brand-mark">АП</span>
-        <span class="brand-copy"><b>АГЕНТ ПРОГНОЗ</b><small>СПОРТИВНЫЕ РЕЗУЛЬТАТЫ</small></span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 84 72" role="img"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe4b2"/><stop offset=".55" stop-color="#eebd7d"/><stop offset="1" stop-color="#b77c48"/></linearGradient></defs><path d="M5 63 29 8l26 55H5Z" fill="url(#gold)" stroke="#ffedce" stroke-width="1.5"/><path d="M42 25 54 63h25V25H42Z" fill="url(#gold)" stroke="#ffedce" stroke-width="1.5"/><path d="m43 35 10-7 12 7v14l-12 7-10-7Z" fill="#332b2b" stroke="#ffe8c7" stroke-width="1.8"/><path d="m53 28 3 12 9 9M43 49l13-9 12 9" fill="none" stroke="#ffe8c7" stroke-width="1.3"/></svg>
+        </span>
+        <span class="brand-copy"><b>АГЕНТ ПРОГНОЗ</b><small>СПОРТИВНЫЙ ЦЕНТР</small></span>
       </a>
       <button class="icon-button" id="refresh" aria-label="Обновить матчи" title="Обновить">↻</button>
     </header>
 
     <section class="page-intro">
-      <div><div class="eyebrow"><span class="live-dot"></span> ФУТБОЛ · ХОККЕЙ</div><h1>Матчи</h1></div>
-      <div class="live-summary"><span class="summary-pulse"></span><b id="live-count">0</b><small>сейчас играют</small></div>
+      <div><div class="eyebrow"><span class="live-dot"></span> СЕГОДНЯ В СПОРТЕ</div><h1>Матчи<span class="title-period">.</span></h1><p class="intro-note">Всё самое важное — на одном поле.</p></div>
+      <div class="live-summary"><span class="summary-pulse"></span><b id="live-count">0</b><small>в эфире</small></div>
     </section>
 
     <nav class="sport-tabs" aria-label="Вид спорта">
-      <button class="sport-tab active" data-sport="all">Все</button>
+      <button class="sport-tab active" data-sport="all">Все события</button>
       <button class="sport-tab" data-sport="football">⚽ Футбол</button>
       <button class="sport-tab" data-sport="hockey">🏒 Хоккей</button>
     </nav>
 
     <section class="date-section">
-      <div class="section-topline"><span>ДАТА</span><span id="week-label"></span></div>
+      <div class="section-topline"><span>ВЫБЕРИ ДЕНЬ</span><span id="week-label"></span></div>
       <div class="date-strip" id="date-strip" aria-label="Выбор даты"></div>
     </section>
 
     <section class="status-tabs" aria-label="Статус матча">
       <button class="status-tab active" data-status="all">Все</button>
       <button class="status-tab" data-status="live"><i></i> LIVE</button>
-      <button class="status-tab" data-status="upcoming">Предстоящие</button>
-      <button class="status-tab" data-status="finished">Завершённые</button>
+      <button class="status-tab" data-status="upcoming">Скоро</button>
+      <button class="status-tab" data-status="finished">Итоги</button>
     </section>
 
     <section class="tools-row">
-      <label class="search-wrap"><span>⌕</span><input id="search" type="search" placeholder="Команда или турнир" autocomplete="off" /><button id="clear-search" type="button" aria-label="Очистить поиск" hidden>×</button></label>
+      <label class="search-wrap"><span>⌕</span><input id="search" type="search" placeholder="Найти команду или турнир" autocomplete="off" /><button id="clear-search" type="button" aria-label="Очистить поиск" hidden>×</button></label>
       <details class="filter-details" id="filter-details">
-        <summary aria-label="Фильтры"><span>☷</span><b>Фильтры</b><i id="filter-dot"></i></summary>
+        <summary aria-label="Фильтры"><span>☷</span><b>Фильтр</b><i id="filter-dot"></i></summary>
         <div class="filter-panel">
           <label class="filter-field"><span>СТРАНА</span><select id="country-filter"><option value="all">Все страны</option></select></label>
           <label class="filter-field"><span>ТУРНИР</span><select id="league-filter"><option value="all">Все турниры</option></select></label>
@@ -56,15 +59,15 @@
     </section>
 
     <div class="results-heading">
-      <div><span class="section-topline">РАСПИСАНИЕ</span><h2 id="results-title">Все матчи</h2></div>
+      <div><span class="section-topline">ЦЕНТР МАТЧЕЙ</span><h2 id="results-title">Все матчи</h2></div>
       <span class="match-count" id="match-count">—</span>
     </div>
 
     <section id="matches" class="matches" aria-live="polite">
-      <div class="loading"><span class="spinner"></span><b>Загружаем матчи</b><small>Подключаем спортивные лиги</small></div>
+      <div class="loading"><span class="spinner"></span><b>Собираем события</b><small>Скоро всё будет на месте</small></div>
     </section>
 
-    <footer><span>АГЕНТ ПРОГНОЗ</span><span id="updated-at">ДАННЫЕ: ESPN</span></footer>
+    <footer><span>✦ АГЕНТ ПРОГНОЗ</span><span id="updated-at">ДАННЫЕ: ESPN</span></footer>
   </main>
   <script src="./app.js"></script>
 </body>
