@@ -3,15 +3,15 @@
   if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#17171d');tg.setBackgroundColor('#17171d');}catch(_){}}
   const API='https://site.api.espn.com/apis/site/v2/sports';
   const LEAGUES=[
-    {sport:'football',path:'soccer/eng.1',name:'Премьер-лига',country:'Англия',flag:'🏴',kind:'football'},
-    {sport:'football',path:'soccer/esp.1',name:'Ла Лига',country:'Испания',flag:'🇪🇸',kind:'football'},
-    {sport:'football',path:'soccer/ger.1',name:'Бундеслига',country:'Германия',flag:'🇩🇪',kind:'football'},
-    {sport:'football',path:'soccer/ita.1',name:'Серия А',country:'Италия',flag:'🇮🇹',kind:'football'},
-    {sport:'football',path:'soccer/fra.1',name:'Лига 1',country:'Франция',flag:'🇫🇷',kind:'football'},
-    {sport:'football',path:'soccer/ned.1',name:'Эредивизи',country:'Нидерланды',flag:'🇳🇱',kind:'football'},
-    {sport:'football',path:'soccer/por.1',name:'Примейра-лига',country:'Португалия',flag:'🇵🇹',kind:'football'},
-    {sport:'football',path:'soccer/uefa.champions',name:'Лига чемпионов',country:'Европа',flag:'🌍',kind:'football'},
-    {sport:'hockey',path:'hockey/nhl',name:'NHL',country:'США / Канада',flag:'🏒',kind:'hockey'}
+    {sport:'football',path:'soccer/eng.1',name:'Премьер-лига',country:'Англия',flag:'ENG',kind:'football'},
+    {sport:'football',path:'soccer/esp.1',name:'Ла Лига',country:'Испания',flag:'ESP',kind:'football'},
+    {sport:'football',path:'soccer/ger.1',name:'Бундеслига',country:'Германия',flag:'GER',kind:'football'},
+    {sport:'football',path:'soccer/ita.1',name:'Серия А',country:'Италия',flag:'ITA',kind:'football'},
+    {sport:'football',path:'soccer/fra.1',name:'Лига 1',country:'Франция',flag:'FRA',kind:'football'},
+    {sport:'football',path:'soccer/ned.1',name:'Эредивизи',country:'Нидерланды',flag:'NED',kind:'football'},
+    {sport:'football',path:'soccer/por.1',name:'Примейра-лига',country:'Португалия',flag:'POR',kind:'football'},
+    {sport:'football',path:'soccer/uefa.champions',name:'Лига чемпионов',country:'Европа',flag:'UEFA',kind:'football'},
+    {sport:'hockey',path:'hockey/nhl',name:'NHL',country:'США / Канада',flag:'NHL',kind:'hockey'}
   ];
   const $=id=>document.getElementById(id);
   const state={sport:'all',date:'today',status:'all',country:'all',league:'all',search:'',events:[],loading:true,error:false,updated:null,liveUpdated:null,liveTimer:null};
