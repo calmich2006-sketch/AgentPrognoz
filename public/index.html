@@ -47,9 +47,9 @@
     </section>
 
     <section class="tools-row">
-      <label class="search-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="Команда или турнир" autocomplete="off" /><button id="clear-search" type="button" aria-label="Очистить поиск" hidden>×</button></label>
+      <label class="search-wrap" id="search-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input id="search" type="search" placeholder="Команда или турнир" autocomplete="off" /><button id="clear-search" type="button" aria-label="Очистить поиск" hidden>×</button><button class="search-expand" id="search-expand" type="button" aria-label="Открыть поиск"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button></label>
       <details class="filter-details" id="filter-details">
-        <summary aria-label="Фильтры"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10m-7 5h4"/><circle cx="8" cy="7" r="2"/><circle cx="15" cy="12" r="2"/></svg><b>Фильтры</b><span id="filter-count" hidden></span><i id="filter-dot"></i></summary>
+        <summary aria-label="Фильтры" title="Фильтры"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 12h10m-7 5h4"/><circle cx="8" cy="7" r="2"/><circle cx="15" cy="12" r="2"/></svg><span id="filter-count" hidden></span><i id="filter-dot"></i></summary>
         <div class="filter-panel">
           <label class="filter-field"><span>СТРАНА</span><select id="country-filter"><option value="all">Все страны</option></select></label>
           <label class="filter-field"><span>ТУРНИР</span><select id="league-filter"><option value="all">Все турниры</option></select></label>
@@ -60,8 +60,9 @@
 
     </div>
 
-    <div class="results-heading">
-      <div><span class="section-topline">ВСЕ СОБЫТИЯ</span><h2 id="results-title">Все матчи</h2></div>
+    <section id="league-catalog" class="league-catalog" aria-label="Выбор турнира"></section>
+    <div class="results-heading" id="matches-heading" hidden>
+      <div><button class="back-to-leagues" id="back-to-leagues" type="button">← Все турниры</button><span class="section-topline">ВЫБРАННЫЙ ТУРНИР</span><h2 id="results-title">Все матчи</h2></div>
       <div class="results-controls"><label class="sort-control"><span>СОРТИРОВКА</span><select id="sort-order" aria-label="Сортировка по времени начала"><option value="asc">Сначала по времени</option><option value="desc">С конца расписания</option></select></label><span class="match-count" id="match-count">—</span></div>
     </div>
 
