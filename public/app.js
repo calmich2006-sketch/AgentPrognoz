@@ -36,7 +36,7 @@
     {sport:'hockey',path:'hockey/nhl',name:'NHL',country:'США / Канада',flag:'NHL',kind:'hockey'}
   ];
   const $=id=>document.getElementById(id);
-  const state={sport:'all',date:'today',status:'all',country:'all',league:'all',search:'',sort:'asc',events:[],loading:true,fetching:false,error:false,updated:null,liveUpdated:null,liveTimer:null,liveRefreshing:false};
+  const state={sport:'all',date:'today',status:'all',country:'all',league:'all',search:'',sort:'asc',view:'leagues',events:[],loading:true,fetching:false,error:false,updated:null,liveUpdated:null,liveTimer:null,liveRefreshing:false};
   const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('');
   const localDateKey=v=>dateKey(new Date(v));
   const dateFromKey=k=>new Date(Number(k.slice(0,4)),Number(k.slice(4,6))-1,Number(k.slice(6,8)));
@@ -220,14 +220,35 @@
       '<div class="match-card-bottom"><span>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+' <i>·</i> '+esc(e.league)+'</span><b>ПРОГНОЗ И АНАЛИЗ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></b></div>'+
       '</article>';
   }
+  function leagueLogo(l){
+    const slug=l.path.split('/').pop();
+    return l.kind==='hockey'?'https://a.espncdn.com/i/teamlogos/leagues/500/nhl.png':'https://a.espncdn.com/i/leaguelogos/soccer/500/'+slug+'.png';
+  }
+  function renderLeagueCatalog(){
+    const available=LEAGUES.filter(l=>state.sport==='all'||l.kind===state.sport).filter(l=>state.country==='all'||l.country===state.country);
+    const selectedDate=state.date==='today'?days[0]:state.date;
+    const cards=available.map(l=>{
+      const count=state.events.filter(e=>e.league===l.name&&e.country===l.country&&(state.date==='all'||e.day===selectedDate)&&
+        (state.status==='all'||(state.status==='live'?e.live:state.status==='upcoming'?!e.live&&!e.completed:e.completed))).length;
+      return {...l,count};
+    });
+    const groups=new Map();cards.forEach(l=>{if(!groups.has(l.country))groups.set(l.country,[]);groups.get(l.country).push(l);});
+    $('league-catalog').innerHTML='<div class="catalog-heading"><div><span class="section-topline">ВЫБЕРИ ЧЕМПИОНАТ</span><h2>Турниры</h2><p>Открой лигу, чтобы увидеть расписание и результаты.</p></div><span class="catalog-total">'+cards.length+' турниров</span></div>'+
+      Array.from(groups.entries()).map(([country,list])=>'<section class="catalog-country"><h3>'+esc(country)+'</h3><div class="catalog-grid">'+list.map(l=>'<button class="league-card" data-league="'+esc(l.name)+'" data-country="'+esc(l.country)+'" data-kind="'+l.kind+'"><span class="league-emblem"><img src="'+leagueLogo(l)+'" alt="" loading="lazy" onerror="this.style.display=\'none\';this.nextElementSibling.hidden=false"><b hidden>'+esc(l.flag)+'</b></span><span class="league-card-copy"><b>'+esc(l.name)+'</b><small>'+esc(l.country)+'</small></span><span class="league-card-count">'+l.count+'</span><span class="league-card-arrow">›</span></button>').join('')+'</div></section>').join('');
+  }
   function render(){
     renderDates();
+    const catalog=$('league-catalog'),heading=$('matches-heading'),matches=$('matches');
+    catalog.hidden=state.view!=='leagues';heading.hidden=state.view!=='matches';matches.hidden=state.view!=='matches';
+    if(state.view==='leagues'){renderLeagueCatalog();}
     document.querySelectorAll('.sport-tab').forEach(b=>b.classList.toggle('active',b.dataset.sport===state.sport));
     document.querySelectorAll('.status-tab').forEach(b=>b.classList.toggle('active',b.dataset.status===state.status));
     const activeFilters=state.country!=='all'||state.league!=='all';$('filter-details').classList.toggle('has-filter',activeFilters);$('filter-count').textContent=activeFilters?'· '+(Number(state.country!=='all')+Number(state.league!=='all')):'';$('filter-count').hidden=!activeFilters;
     $('live-count').textContent=state.events.filter(e=>e.live).length;
     $('clear-search').hidden=!state.search;
+    $('search-wrap').classList.toggle('has-query',!!state.search);
     $('results-title').textContent=state.status==='live'?'Прямой эфир':state.status==='upcoming'?'Предстоящие матчи':state.status==='finished'?'Завершённые матчи':state.date==='today'?'Сегодня':state.date==='all'?'Ближайшие матчи':fullDay(dateFromKey(state.date));
+    if(state.view==='leagues')return;
     const events=filtered();
     if(!events.length&&(state.loading||state.fetching)){$('matches').innerHTML='<div class="loading"><span class="spinner"></span><b>Пожалуйста, подождите</b><small>Загружаем матчи по выбранным параметрам. Это может занять несколько секунд.</small><span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>';$('match-count').textContent='…';return;}
     if(!events.length&&state.error){$('matches').innerHTML='<div class="error"><b>Не удалось загрузить матчи</b><small>Источник временно не отвечает. Проверьте подключение и повторите попытку.</small><button class="retry" id="retry">Повторить</button></div>';$('match-count').textContent='—';return;}
@@ -294,11 +315,16 @@
   const stickyControls=document.querySelector('.sticky-match-controls');
   const updateStickyDensity=()=>{
     if(!stickyControls)return;
-    stickyControls.classList.toggle('is-compact',window.scrollY>150);
+    const compact=window.scrollY>150;
+    stickyControls.classList.toggle('is-compact',compact);
+    if(!compact)stickyControls.classList.remove('search-expanded');
   };
   window.addEventListener('scroll',updateStickyDensity,{passive:true});
   updateStickyDensity();
   $('refresh').addEventListener('click',loadFixtures);
+  $('league-catalog').addEventListener('click',e=>{const b=e.target.closest('[data-league]');if(!b)return;state.league=b.dataset.league;state.country=b.dataset.country;state.sport=b.dataset.kind;populateFilters();state.view='matches';render();window.scrollTo({top:0,behavior:'smooth'});});
+  $('back-to-leagues').addEventListener('click',()=>{state.view='leagues';state.league='all';render();window.scrollTo({top:0,behavior:'smooth'});});
+  $('search-expand').addEventListener('click',()=>{stickyControls.classList.add('search-expanded');$('search').focus();});
   $('sort-order').addEventListener('change',e=>{state.sort=e.target.value;render();});
   $('live-count').closest('.live-summary').addEventListener('click',()=>{state.status=state.status==='live'?'all':'live';if(state.status==='live')state.date='all';render();});
   document.querySelectorAll('.sport-tab').forEach(b=>b.addEventListener('click',()=>{state.sport=b.dataset.sport;state.country='all';state.league='all';populateFilters();render();}));
@@ -307,6 +333,7 @@
   $('country-filter').addEventListener('change',e=>{state.country=e.target.value;state.league='all';populateFilters();render();});
   $('league-filter').addEventListener('change',e=>{state.league=e.target.value;render();});
   $('search').addEventListener('input',e=>{state.search=e.target.value.trim();render();});
+  $('search').addEventListener('blur',()=>{if(!state.search)stickyControls.classList.remove('search-expanded');});
   $('clear-search').addEventListener('click',()=>{$('search').value='';state.search='';render();$('search').focus();});
   $('reset-filters').addEventListener('click',resetFilters);
   $('matches').addEventListener('click',ev=>{if(ev.target.id==='retry'){loadFixtures();return;}const card=ev.target.closest('[data-match-id]');if(card){const match=state.events.find(x=>x.id===card.dataset.matchId);if(match)openForecast(match);}});$('matches').addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('[data-match-id]')){ev.preventDefault();const match=state.events.find(x=>x.id===ev.target.dataset.matchId);if(match)openForecast(match);}});
