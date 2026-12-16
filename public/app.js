@@ -1,8 +1,8 @@
 (() => {
   const tg=window.Telegram?.WebApp;
   const themeButton=document.getElementById('theme-toggle');
-  let savedTheme='dark';
-  try{savedTheme=localStorage.getItem('agentprognoz-theme')||'dark';}catch(_){}
+  let savedTheme='light';
+  try{savedTheme=localStorage.getItem('agentprognoz-theme')||'light';}catch(_){}
   document.body.dataset.theme=savedTheme==='light'?'light':'dark';
   function applyTheme(theme){
     const next=theme==='light'?'light':'dark';
@@ -10,11 +10,12 @@
     try{localStorage.setItem('agentprognoz-theme',next);}catch(_){}
     themeButton?.setAttribute('aria-label',next==='dark'?'Включить светлую тему':'Включить тёмную тему');
     themeButton?.setAttribute('title',next==='dark'?'Светлая тема':'Тёмная тема');
+    if(themeButton)themeButton.innerHTML=next==='dark'?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>';
     if(tg){try{tg.setHeaderColor(next==='light'?'#F4F5F7':'#08090B');tg.setBackgroundColor(next==='light'?'#F4F5F7':'#08090B');}catch(_){}}
   }
   applyTheme(document.body.dataset.theme);
   themeButton?.addEventListener('click',()=>applyTheme(document.body.dataset.theme==='dark'?'light':'dark'));
-  if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#11100F');tg.setBackgroundColor('#11100F');}catch(_){}}
+  if(tg){tg.ready();tg.expand();}
   const API_HOSTS=['https://site.api.espn.com/apis/site/v2/sports','https://site.web.api.espn.com/apis/site/v2/sports'];
   const LEAGUES=[
     {sport:'football',path:'soccer/eng.1',name:'Премьер-лига',country:'Англия',flag:'ENG',kind:'football'},
