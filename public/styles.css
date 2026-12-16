@@ -708,3 +708,21 @@ button:active,.league-card:active,.date-chip:active,.sport-tab:active,.status-ta
  .status-tools-row .filter-details summary{width:40px;height:40px}
 }
 @media(max-width:370px){.status-tools-row .status-tab{padding:0 7px;font-size:8px}.status-tools-row .search-wrap{flex-basis:36px}.status-tools-row .filter-details{flex-basis:36px}.status-tools-row .filter-details summary{width:36px}}
+
+/* Fixed-height schedule bar: no collapsing or resizing while scrolling */
+.sticky-match-controls{position:sticky;top:0;z-index:850;padding:10px 16px 12px!important;margin:0 -16px;background:#F7F5F1F5;border-bottom:1px solid #E8E0D5;box-shadow:0 7px 18px #3029200a;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.sticky-match-controls.is-compact{padding:10px 16px 12px!important}
+.sticky-match-controls.is-compact .sport-tabs{transform:none}
+.sticky-match-controls.is-compact .date-section{margin-top:27px}
+.sticky-match-controls.is-compact .date-chip{min-height:66px;flex-basis:49px;min-width:49px}
+.sticky-match-controls.is-compact .status-tabs{margin:17px 0 14px}
+.sticky-match-controls .search-wrap{height:42px}
+.sticky-match-controls.is-compact .search-wrap{flex:1 1 190px;width:auto;padding:0 13px;justify-content:flex-start;border-radius:12px;background:#fff;border-color:#E8E1D7;cursor:text}
+.sticky-match-controls.is-compact .search-wrap>svg{display:block;position:static}
+.sticky-match-controls.is-compact .search-wrap input{display:block}
+.sticky-match-controls.is-compact .search-expand{display:none}
+.catalog-grid{grid-template-columns:1fr}
+.back-arrow{width:32px;height:32px;border-radius:10px;background:#DDB27D;color:#241B12}
+.back-arrow svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.match-center small{display:none!important}
+@media(max-width:520px){.catalog-grid{grid-template-columns:1fr}}
