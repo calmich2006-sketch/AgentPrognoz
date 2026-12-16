@@ -35,3 +35,13 @@
     {sport:'football',path:'soccer/uefa.europa.conf',name:'Лига конференций',country:'Европа',flag:'UEFA',kind:'football'},
     {sport:'hockey',path:'hockey/nhl',name:'NHL',country:'США / Канада',flag:'NHL',kind:'hockey'}
   ];
+  const $=id=>document.getElementById(id);
+  const state={sport:'all',date:'today',status:'all',country:'all',league:'all',search:'',sort:'asc',view:'leagues',events:[],loading:true,fetching:false,error:false,updated:null,liveUpdated:null,liveTimer:null,liveRefreshing:false};
+  const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('');
+  const localDateKey=v=>dateKey(new Date(v));
+  const dateFromKey=k=>new Date(Number(k.slice(0,4)),Number(k.slice(4,6))-1,Number(k.slice(6,8)));
+  const dayNames=['вс','пн','вт','ср','чт','пт','сб'];
+  const monthNames=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+  const fullDay=d=>d.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
+  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&','<':'<','>':'>','"':'"',"'":'&#39;'}[c]));
+  const days=Array.from({length:7},(_,i)=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+i);return dateKey(d);});
