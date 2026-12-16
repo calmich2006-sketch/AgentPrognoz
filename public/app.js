@@ -74,7 +74,7 @@
   function ensureForecastModal(){
     if($('forecast-modal'))return;
     const el=document.createElement('div');el.id='forecast-modal';el.className='forecast-modal';el.hidden=true;
-    el.innerHTML='<div class="forecast-backdrop" data-close="1"></div><section class="forecast-dialog" role="dialog" aria-modal="true" aria-labelledby="forecast-title"><button class="forecast-close" data-close="1" aria-label="Закрыть">×</button><div class="forecast-kicker">АГЕНТ ПРОГНОЗ · МОДЕЛЬНАЯ ОЦЕНКА</div><h2 id="forecast-title">Прогнозы на матч</h2><p class="forecast-subtitle" id="forecast-subtitle"></p><div id="forecast-body"></div><p class="forecast-disclaimer">Это базовая статистическая оценка, а не обученная нейросеть. Коэффициенты букмекеров, xG, составы и травмы сейчас не подключены, поэтому value не рассчитывается. Не является гарантией результата.</p></section>';
+    el.innerHTML='<div class="forecast-backdrop" data-close="1"></div><section class="forecast-dialog" role="dialog" aria-modal="true" aria-labelledby="forecast-title"><button class="forecast-close" data-close="1" aria-label="Закрыть">×</button><div class="forecast-kicker">АГЕНТ ПРОГНОЗ · АНАЛИТИКА МАТЧА</div><h2 id="forecast-title">Прогнозы на матч</h2><p class="forecast-subtitle" id="forecast-subtitle"></p><div id="forecast-body"></div><p class="forecast-disclaimer">Это базовая статистическая оценка, а не обученная нейросеть. Линии российских букмекеров, xG, составы и травмы пока не подключены. Прогноз не гарантирует результат.</p></section>';
     document.body.appendChild(el);
     el.addEventListener('click',ev=>{if(ev.target.dataset.close==='1')el.hidden=true;});
     document.addEventListener('keydown',ev=>{if(ev.key==='Escape')el.hidden=true;});
@@ -84,7 +84,7 @@
     const modal=$('forecast-modal'),model=buildForecast(e);
     $('forecast-title').textContent=e.home.name+' — '+e.away.name;
     $('forecast-subtitle').textContent=e.league+' · '+new Date(e.date).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
-    $('forecast-body').innerHTML='<div class="forecast-confidence"><span>УВЕРЕННОСТЬ МОДЕЛИ</span><b>'+model.confidence+'</b></div>'+model.picks.map((p,i)=>'<article class="prediction-card"><div class="prediction-number">ПРОГНОЗ '+(i+1)+'</div><h3>'+esc(p.name)+'</h3><div class="prediction-metrics"><div><small>ВЕРОЯТНОСТЬ</small><b>'+Math.round(p.prob*100)+'%</b></div><div><small>СПРАВОЧНЫЙ КОЭФФ.</small><b>'+p.fair.toFixed(2)+'</b></div></div><p>Минимальный коэффициент для безубыточности по оценке модели: <b>'+p.fair.toFixed(2)+'</b>. Фактический коэффициент не получен — value неизвестно.</p></article>').join('')+'<div class="forecast-factors"><b>Что учтено</b><span>Базовое преимущество домашней площадки'+(model.hasForm?' и сезонный баланс побед/поражений из карточки ESPN.':'.')+'</span><b>Что не учтено</b><span>xG, последние матчи, личные встречи, травмы, составы, отдых, погода и движение букмекерской линии.</span></div>';
+    $('forecast-body').innerHTML='<div class="forecast-bookmakers"><b>КОЭФФИЦИЕНТЫ РОССИЙСКИХ БК</b><span>Фонбет · Winline · BetBoom · PARI · Лига Ставок · Olimpbet</span><small>Реальные котировки пока не загружаются. Подключим их через поставщика букмекерских данных после настройки API-доступа.</small></div><div class="forecast-confidence"><span>УВЕРЕННОСТЬ ПРОГНОЗА</span><b>'+model.confidence+'</b></div>'+model.picks.map((p,i)=>'<article class="prediction-card"><div class="prediction-number">ВАРИАНТ '+(i+1)+'</div><h3>'+esc(p.name)+'</h3><div class="prediction-metrics"><div><small>ВЕРОЯТНОСТЬ</small><b>'+Math.round(p.prob*100)+'%</b></div><div><small>ЧЕСТНЫЙ КОЭФФИЦИЕНТ</small><b>'+p.fair.toFixed(2)+'</b></div></div><p>Расчётный коэффициент безубыточности: <b>'+p.fair.toFixed(2)+'</b>. Коэффициент букмекера пока не подключён, преимущество над линией не рассчитано.</p></article>').join('')+'<div class="forecast-factors"><b>Что учтено</b><span>Базовое преимущество домашней площадки'+(model.hasForm?' и сезонный баланс побед/поражений из карточки ESPN.':'.')+'</span><b>Что не учтено</b><span>xG, последние матчи, личные встречи, травмы, составы, отдых, погода и движение букмекерской линии.</span></div>';
     modal.hidden=false;
   }
   function eventFrom(raw,league){
@@ -181,10 +181,10 @@
   function card(e){
     const time=new Date(e.date).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
     const has=e.live||e.completed||e.home.score!=null||e.away.score!=null;
-    const label=e.live?'LIVE':e.completed?(e.detail||'Завершён'):e.detail&&e.detail!=='Scheduled'?e.detail:'Начало';
+    const label=e.live?'В ЭФИРЕ':e.completed?(e.detail||'Завершён'):e.detail&&e.detail!=='Scheduled'?e.detail:'Начало';
     const period=e.kind==='hockey'?(e.period?e.period+'-й период':''):'';
     const clock=e.live?(e.displayClock||e.detail||'Идёт матч'):'';
-    return'<article class="match-card '+(e.live?'is-live':'')+'" data-match-id="'+esc(e.id)+'" tabindex="0" role="button" aria-label="Открыть прогноз: '+esc(e.home.name)+' — '+esc(e.away.name)+'"><div class="match-time"><b>'+time+'</b><small>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+'</small></div><div class="teams">'+teamMarkup(e.away,e.away.score,has)+teamMarkup(e.home,e.home.score,has)+'</div><div class="match-state '+(e.live?'live':'')+'"><b>'+(e.live?'LIVE':esc(label))+'</b>'+(e.live?'<span class="live-clock">'+esc(clock)+'</span>'+(period?'<span class="live-period">'+esc(period)+'</span>':''):'')+'</div></article>';
+    return'<article class="match-card '+(e.live?'is-live':'')+'" data-match-id="'+esc(e.id)+'" tabindex="0" role="button" aria-label="Открыть прогноз: '+esc(e.home.name)+' — '+esc(e.away.name)+'"><div class="match-time"><b>'+time+'</b><small>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+'</small></div><div class="teams">'+teamMarkup(e.away,e.away.score,has)+teamMarkup(e.home,e.home.score,has)+'</div><div class="match-state '+(e.live?'live':'')+'"><b>'+(e.live?'В ЭФИРЕ':esc(label))+'</b>'+(e.live?'<span class="live-clock">'+esc(clock)+'</span>'+(period?'<span class="live-period">'+esc(period)+'</span>':''):'')+'</div></article>';
   }
   function render(){
     renderDates();
@@ -218,11 +218,11 @@
       if(!r.ok)throw new Error('HTTP '+r.status);const data=await r.json();return(data.events||[]).map(e=>eventFrom(e,job.league)).filter(Boolean);
     });
     let ok=0;const updates=new Map();for(const result of results)if(Array.isArray(result)){ok++;for(const e of result)updates.set(e.id,e);}
-    if(!ok){$('updated-at').textContent='НЕТ СВЯЗИ С LIVE-ИСТОЧНИКОМ';state.liveRefreshing=false;return;}
+    if(!ok){$('updated-at').textContent='НЕТ СВЯЗИ С ИСТОЧНИКОМ РЕЗУЛЬТАТОВ';state.liveRefreshing=false;return;}
     const merged=new Map(state.events.map(e=>[e.id,e]));
     for(const[id,e]of updates)merged.set(id,{...merged.get(id),...e});
     state.events=Array.from(merged.values()).sort((a,b)=>new Date(a.date)-new Date(b.date));
-    state.liveUpdated=new Date();$('updated-at').textContent='LIVE · '+state.liveUpdated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});state.liveRefreshing=false;render();
+    state.liveUpdated=new Date();$('updated-at').textContent='ОБНОВЛЕНИЕ СЧЁТА · '+state.liveUpdated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});state.liveRefreshing=false;render();
   }
   function resetFilters(){state.country='all';state.league='all';state.search='';$('search').value='';populateFilters();render();$('filter-details').open=false;}
   $('refresh').addEventListener('click',loadFixtures);
