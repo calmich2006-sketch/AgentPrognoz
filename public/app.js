@@ -4,13 +4,35 @@
   const API='https://site.api.espn.com/apis/site/v2/sports';
   const LEAGUES=[
     {sport:'football',path:'soccer/eng.1',name:'Премьер-лига',country:'Англия',flag:'ENG',kind:'football'},
+    {sport:'football',path:'soccer/eng.2',name:'Чемпионшип',country:'Англия',flag:'ENG',kind:'football'},
+    {sport:'football',path:'soccer/eng.3',name:'Лига 1',country:'Англия',flag:'ENG',kind:'football'},
+    {sport:'football',path:'soccer/eng.fa',name:'Кубок Англии',country:'Англия',flag:'ENG',kind:'football'},
+    {sport:'football',path:'soccer/eng.league_cup',name:'Кубок лиги',country:'Англия',flag:'ENG',kind:'football'},
     {sport:'football',path:'soccer/esp.1',name:'Ла Лига',country:'Испания',flag:'ESP',kind:'football'},
+    {sport:'football',path:'soccer/esp.2',name:'Сегунда',country:'Испания',flag:'ESP',kind:'football'},
+    {sport:'football',path:'soccer/esp.copa_del_rey',name:'Кубок Испании',country:'Испания',flag:'ESP',kind:'football'},
     {sport:'football',path:'soccer/ger.1',name:'Бундеслига',country:'Германия',flag:'GER',kind:'football'},
+    {sport:'football',path:'soccer/ger.2',name:'2. Бундеслига',country:'Германия',flag:'GER',kind:'football'},
+    {sport:'football',path:'soccer/ger.dfb_pokal',name:'Кубок Германии',country:'Германия',flag:'GER',kind:'football'},
     {sport:'football',path:'soccer/ita.1',name:'Серия А',country:'Италия',flag:'ITA',kind:'football'},
+    {sport:'football',path:'soccer/ita.2',name:'Серия B',country:'Италия',flag:'ITA',kind:'football'},
+    {sport:'football',path:'soccer/ita.coppa_italia',name:'Кубок Италии',country:'Италия',flag:'ITA',kind:'football'},
     {sport:'football',path:'soccer/fra.1',name:'Лига 1',country:'Франция',flag:'FRA',kind:'football'},
+    {sport:'football',path:'soccer/fra.2',name:'Лига 2',country:'Франция',flag:'FRA',kind:'football'},
     {sport:'football',path:'soccer/ned.1',name:'Эредивизи',country:'Нидерланды',flag:'NED',kind:'football'},
     {sport:'football',path:'soccer/por.1',name:'Примейра-лига',country:'Португалия',flag:'POR',kind:'football'},
+    {sport:'football',path:'soccer/bel.1',name:'Про-лига',country:'Бельгия',flag:'BEL',kind:'football'},
+    {sport:'football',path:'soccer/tur.1',name:'Суперлига',country:'Турция',flag:'TUR',kind:'football'},
+    {sport:'football',path:'soccer/sco.1',name:'Премьершип',country:'Шотландия',flag:'SCO',kind:'football'},
+    {sport:'football',path:'soccer/rus.1',name:'Премьер-лига',country:'Россия',flag:'RUS',kind:'football'},
+    {sport:'football',path:'soccer/usa.1',name:'MLS',country:'США',flag:'USA',kind:'football'},
+    {sport:'football',path:'soccer/mex.1',name:'Лига MX',country:'Мексика',flag:'MEX',kind:'football'},
+    {sport:'football',path:'soccer/bra.1',name:'Серия A',country:'Бразилия',flag:'BRA',kind:'football'},
+    {sport:'football',path:'soccer/arg.1',name:'Примера Дивизион',country:'Аргентина',flag:'ARG',kind:'football'},
+    {sport:'football',path:'soccer/sa.1',name:'Про-лига',country:'Саудовская Аравия',flag:'KSA',kind:'football'},
     {sport:'football',path:'soccer/uefa.champions',name:'Лига чемпионов',country:'Европа',flag:'UEFA',kind:'football'},
+    {sport:'football',path:'soccer/uefa.europa',name:'Лига Европы',country:'Европа',flag:'UEFA',kind:'football'},
+    {sport:'football',path:'soccer/uefa.europa.conf',name:'Лига конференций',country:'Европа',flag:'UEFA',kind:'football'},
     {sport:'hockey',path:'hockey/nhl',name:'NHL',country:'США / Канада',flag:'NHL',kind:'hockey'}
   ];
   const $=id=>document.getElementById(id);
@@ -44,13 +66,13 @@
     const jobs=[];for(const league of LEAGUES)for(const day of days)jobs.push({league,day});
     let failures=0;
     const results=await limitedMap(jobs,8,async job=>{
-      const r=await fetch(API+'/'+job.league.path+'/scoreboard?dates='+job.day+'&limit=100',{headers:{Accept:'application/json'}});
+      const r=await fetch(API+'/'+job.league.path+'/scoreboard?dates='+job.day+'&limit=500',{headers:{Accept:'application/json'}});
       if(!r.ok)throw new Error('HTTP '+r.status);const data=await r.json();
       return(data.events||[]).map(e=>eventFrom(e,job.league)).filter(Boolean);
     });
     const all=[];for(const r of results){if(r?.error){failures++;continue;}if(Array.isArray(r))all.push(...r);}
     state.events=Array.from(new Map(all.map(e=>[e.id,e])).values()).filter(e=>days.includes(e.day)).sort((a,b)=>new Date(a.date)-new Date(b.date));
-    state.loading=false;state.error=failures===jobs.length;state.updated=new Date();$('updated-at').textContent='ОБНОВЛЕНО '+state.updated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+    state.loading=false;state.error=failures===jobs.length;state.updated=new Date();$('updated-at').textContent='ОБНОВЛЕНО '+state.updated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+(failures?' · '+failures+' ИСТОЧНИКОВ НЕДОСТУПНО':'');
     populateFilters();render();
   }
   function filtered(){
@@ -118,7 +140,7 @@
     if(document.visibilityState==='hidden'||state.loading)return;
     const today=dateKey(new Date());
     const results=await limitedMap(LEAGUES,5,async l=>{
-      const r=await fetch(API+'/'+l.path+'/scoreboard?dates='+today+'&limit=100',{headers:{Accept:'application/json'},cache:'no-store'});
+      const r=await fetch(API+'/'+l.path+'/scoreboard?dates='+today+'&limit=500',{headers:{Accept:'application/json'},cache:'no-store'});
       if(!r.ok)throw new Error('HTTP '+r.status);const d=await r.json();return(d.events||[]).map(e=>eventFrom(e,l)).filter(Boolean);
     });
     let ok=0;const updates=new Map();for(const r of results)if(Array.isArray(r)){ok++;for(const e of r)updates.set(e.id,e);}
