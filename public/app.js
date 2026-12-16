@@ -221,7 +221,7 @@
       '</article>';
   }
   function countryFlag(l){
-    const flags={ENG:'🏴',ESP:'🇪🇸',GER:'🇩🇪',ITA:'🇮🇹',FRA:'🇫🇷',NED:'🇳🇱',POR:'🇵🇹',BEL:'🇧🇪',TUR:'🇹🇷',SCO:'🏴',RUS:'🇷🇺',USA:'🇺🇸',MEX:'🇲🇽',BRA:'🇧🇷',ARG:'🇦🇷',KSA:'🇸🇦',UEFA:'🇪🇺',NHL:'🇺🇸🇨🇦'};
+    const flags={ENG:'🇬🇧',ESP:'🇪🇸',GER:'🇩🇪',ITA:'🇮🇹',FRA:'🇫🇷',NED:'🇳🇱',POR:'🇵🇹',BEL:'🇧🇪',TUR:'🇹🇷',SCO:'🇬🇧',RUS:'🇷🇺',USA:'🇺🇸',MEX:'🇲🇽',BRA:'🇧🇷',ARG:'🇦🇷',KSA:'🇸🇦',UEFA:'🇪🇺',NHL:'🇺🇸🇨🇦'};
     return flags[l.flag]||'🏳️';
   }
   function renderLeagueCatalog(){
