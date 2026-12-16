@@ -178,3 +178,41 @@ footer{display:flex;justify-content:space-between;margin-top:30px;padding:15px 2
  .sticky-match-controls .status-tabs{gap:6px;margin:8px 0}
  .sticky-match-controls .status-tab{height:31px;padding:0 11px;font-size:9px}
 }
+
+
+/* Compact sticky controls after the user scrolls */
+.sticky-match-controls{transition:padding .22s ease,box-shadow .22s ease,background .22s ease}
+.sticky-match-controls .sport-tabs,
+.sticky-match-controls .sport-tab,
+.sticky-match-controls .date-section,
+.sticky-match-controls .date-strip,
+.sticky-match-controls .date-chip,
+.sticky-match-controls .status-tabs,
+.sticky-match-controls .status-tab,
+.sticky-match-controls .tools-row{transition:all .22s ease}
+.sticky-match-controls.is-compact{
+  padding-top:5px;
+  padding-bottom:5px;
+  background:#F7F5F1F7;
+  box-shadow:0 5px 16px #30292012;
+}
+.sticky-match-controls.is-compact .sport-tabs{padding:2px;gap:4px}
+.sticky-match-controls.is-compact .sport-tab{height:31px;font-size:9px}
+.sticky-match-controls.is-compact .sport-tab svg{width:13px;height:13px}
+.sticky-match-controls.is-compact .date-section{margin-top:4px}
+.sticky-match-controls.is-compact .date-section>.section-topline{display:none}
+.sticky-match-controls.is-compact .date-strip{padding:4px 1px 1px;gap:5px}
+.sticky-match-controls.is-compact .date-chip{min-height:39px;flex-basis:43px;min-width:43px;border-radius:10px;gap:1px}
+.sticky-match-controls.is-compact .date-chip b{font-size:13px}
+.sticky-match-controls.is-compact .date-chip small{font-size:7px}
+.sticky-match-controls.is-compact .status-tabs{margin:5px 0;gap:5px}
+.sticky-match-controls.is-compact .status-tab{height:27px;padding:0 10px;font-size:8px}
+.sticky-match-controls.is-compact .tools-row{gap:7px}
+.sticky-match-controls.is-compact .search-wrap input{height:34px;font-size:10px}
+.sticky-match-controls.is-compact .filter-details summary{min-height:34px}
+@media(max-width:480px){
+ .sticky-match-controls.is-compact{padding-top:4px;padding-bottom:4px}
+ .sticky-match-controls.is-compact .sport-tab{height:29px;font-size:8px;gap:4px}
+ .sticky-match-controls.is-compact .date-chip{min-height:36px;flex-basis:40px;min-width:40px}
+ .sticky-match-controls.is-compact .status-tab{height:25px;padding:0 8px;font-size:8px}
+}
