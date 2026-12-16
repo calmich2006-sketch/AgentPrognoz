@@ -23,15 +23,15 @@
 
     <div id="schedule-page">
     <section class="page-intro">
-      <div><div class="eyebrow"><span class="live-dot"></span> ЦЕНТР СПОРТИВНОЙ АНАЛИТИКИ</div><h1>Спорт <em>без пауз</em></h1><p class="intro-note">Результаты, расписание и аналитика в одном месте.</p></div>
+      <div><div class="eyebrow"><span class="live-dot"></span> ЦЕНТР СПОРТИВНОЙ АНАЛИТИКИ</div><h1>Спортивное <em>расписание</em></h1><p class="intro-note">Результаты, расписание и аналитика в одном месте.</p></div>
       <button class="live-summary" type="button" aria-label="Показать матчи, которые сейчас идут"><span class="summary-pulse"></span><b id="live-count">0</b><small>СЕЙЧАС В ИГРЕ</small><span class="summary-arrow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></span></button>
     </section>
 
     <div class="sticky-match-controls">
     <nav class="sport-tabs" aria-label="Вид спорта">
       <button class="sport-tab active" data-sport="all">Все события</button>
-      <button class="sport-tab" data-sport="football"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m12 7 3 2-1 4h-4L9 9l3-2Zm-3 2-3-1m11 1 3-1M10 13l-2 4m6-4 2 4m-8 0 4 2 4-2"/></svg>Футбол</button>
-      <button class="sport-tab" data-sport="hockey"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v11a4 4 0 0 0 4 4h10M5 4h3M19 19l2 2"/></svg>Хоккей</button>
+      <button class="sport-tab" data-sport="football">Футбол</button>
+      <button class="sport-tab" data-sport="hockey">Хоккей</button>
     </nav>
 
     <section class="date-section">
@@ -62,7 +62,7 @@
 
     <section id="league-catalog" class="league-catalog" aria-label="Выбор турнира"></section>
     <div class="results-heading" id="matches-heading" hidden>
-      <div><button class="back-to-leagues" id="back-to-leagues" type="button"><span class="back-arrow">←</span><span><b>К СПИСКУ ТУРНИРОВ</b><small>Выбрать другой чемпионат</small></span></button><span class="section-topline">ВЫБРАННЫЙ ТУРНИР</span><h2 id="results-title">Все матчи</h2></div>
+      <div><button class="back-to-leagues" id="back-to-leagues" type="button"><span class="back-arrow" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7M8 12h12"/></svg></span><span><b>К СПИСКУ ТУРНИРОВ</b><small>Выбрать другой чемпионат</small></span></button><span class="section-topline">ВЫБРАННЫЙ ТУРНИР</span><h2 id="results-title">Все матчи</h2></div>
       <div class="results-controls"><label class="sort-control"><span>СОРТИРОВКА</span><select id="sort-order" aria-label="Сортировка по времени начала"><option value="asc">Сначала по времени</option><option value="desc">С конца расписания</option></select></label><span class="match-count" id="match-count">—</span></div>
     </div>
 
