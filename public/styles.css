@@ -113,3 +113,34 @@ footer{display:flex;justify-content:space-between;margin-top:30px;padding:15px 2
 .loading-dots i:nth-child(2){animation-delay:.15s}
 .loading-dots i:nth-child(3){animation-delay:.3s}
 @keyframes loading-dot{0%,80%,100%{opacity:.35;transform:translateY(0)}40%{opacity:1;transform:translateY(-5px)}}
+
+
+/* Match forecast redesign */
+.forecast-dialog{width:min(100%,560px);padding:22px;max-height:min(90vh,820px)}
+.forecast-match-hero{margin:18px 0 20px;padding:17px;border:1px solid #E8DCCB;border-radius:18px;background:linear-gradient(145deg,#fff 0%,#F5EFE6 100%);box-shadow:0 8px 26px #3029200a}
+.forecast-match-meta{display:flex;justify-content:space-between;align-items:center;gap:10px;color:#8C8378;font-size:10px;text-transform:capitalize}
+.forecast-match-meta b{padding:5px 9px;border-radius:20px;background:#EDE7DE;color:#78664F;font-size:8px;letter-spacing:.08em;text-transform:uppercase}
+.forecast-match-meta b.forecast-live{background:#FCE9E5;color:#B44737}
+.forecast-versus{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;padding:22px 0 17px}
+.forecast-side{min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px}
+.forecast-side img,.forecast-team-fallback{width:54px;height:54px;object-fit:contain;display:grid;place-items:center}
+.forecast-team-fallback{border-radius:50%;background:#EDE5D9;color:#8A6337;font-size:21px;font-weight:800}
+.forecast-side b{max-width:100%;font-size:12px;line-height:1.3;color:#302920;overflow-wrap:anywhere}
+.forecast-side small{font-size:8px;color:#A09689}
+.forecast-score{white-space:nowrap;font-size:26px;font-weight:850;letter-spacing:.02em;color:#302920;font-variant-numeric:tabular-nums}
+.forecast-match-footer{padding-top:11px;border-top:1px solid #E8E0D5;text-align:center;font-size:8px;font-weight:800;letter-spacing:.15em;color:#9A6B38}
+.forecast-picks-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 1px 9px}
+.forecast-picks-heading b{font-size:9px;letter-spacing:.12em;color:#514638}
+.forecast-picks-heading span{font-size:9px;color:#A09689}
+.prediction-card{margin-top:9px;padding:14px 15px;border-radius:14px}
+.prediction-card h3{margin:6px 0 11px;font-size:14px}
+.prediction-metrics b{font-size:20px}
+.prediction-card p{margin-top:9px;font-size:10px}
+.forecast-confidence{margin-top:12px}
+@media(max-width:480px){
+ .forecast-modal{padding:10px}
+ .forecast-dialog{padding:19px 14px;max-height:92vh}
+ .forecast-side img,.forecast-team-fallback{width:44px;height:44px}
+ .forecast-side b{font-size:11px}
+ .forecast-score{font-size:22px}
+}
