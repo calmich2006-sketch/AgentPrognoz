@@ -73,31 +73,32 @@
     return(data.events||[]).map(e=>eventFrom(e,job.league)).filter(Boolean);
   }
   async function loadFixtures(){
-    state.loading=true;state.error=false;state.events=[];render();
-    const today=days[0],yesterdayDate=new Date();yesterdayDate.setDate(yesterdayDate.getDate()-1);
-    const priority=[...LEAGUES.map(league=>({league,day:today})),...LEAGUES.map(league=>({league,day:dateKey(yesterdayDate)}))];
-    const background=LEAGUES.flatMap(league=>days.slice(1).map(day=>({league,day})));
+    if(state.loading&&state.events.length)return;
+    state.loading=true;state.error=false;render();
+    const todayJobs=LEAGUES.map(league=>({league,day:days[0]}));
+    const laterJobs=[...LEAGUES.map(league=>({league,day:(()=>{const d=new Date();d.setDate(d.getDate()-1);return dateKey(d)})()})),...LEAGUES.flatMap(league=>days.slice(1).map(day=>({league,day})))];
     let failures=0,completed=0;
-    const runBatch=async(jobs,limit)=>{
+    const runBatch=async(jobs,limit,showProgress=false)=>{
+      let pending=[],flushTimer=null;
+      const flush=()=>{
+        if(flushTimer){clearTimeout(flushTimer);flushTimer=null;}
+        if(pending.length){mergeEvents(pending);pending=[];if(showProgress)render();}
+      };
       await limitedMap(jobs,limit,async job=>{
-        try{
-          const events=await fetchLeagueDay(job);
-          mergeEvents(events);
-        }catch(_){failures++;}
+        try{pending.push(...await fetchLeagueDay(job));}
+        catch(_){failures++;}
         completed++;
-        if(state.events.length){state.error=false;render();}
-        $('updated-at').textContent='ЗАГРУЖЕНО '+completed+'/'+(priority.length+background.length)+' · '+state.events.length+' МАТЧЕЙ';
+        if(showProgress&&!flushTimer)flushTimer=setTimeout(flush,450);
       });
+      flush();
     };
-    await runBatch(priority,18);
-    state.loading=false;state.error=state.events.length===0&&failures===priority.length;
-    state.updated=new Date();
-    $('updated-at').textContent=state.error?'ИСТОЧНИК ВРЕМЕННО НЕДОСТУПЕН':'МАТЧИ ЗАГРУЖЕНЫ · ОБНОВЛЯЕМ ОСТАЛЬНЫЕ';
-    populateFilters();render();
-    if(!state.liveTimer){state.liveTimer=setInterval(refreshLiveScores,20000);refreshLiveScores();}
-    // Load the remaining six-day schedule in the background without blocking the first screen.
-    await runBatch(background,18);
-    state.error=state.events.length===0&&failures===priority.length+background.length;
+    await runBatch(todayJobs,10,true);
+    state.loading=false;state.error=state.events.length===0&&failures===todayJobs.length;
+    state.updated=new Date();populateFilters();render();
+    if(!state.liveTimer){state.liveTimer=setInterval(refreshLiveScores,30000);refreshLiveScores();}
+    // Historical timezone edge and the rest of the week are fetched quietly in the background.
+    await runBatch(laterJobs,6,false);
+    state.error=state.events.length===0&&failures===todayJobs.length+laterJobs.length;
     state.updated=new Date();
     $('updated-at').textContent=state.error?'ИСТОЧНИК ВРЕМЕННО НЕДОСТУПЕН':'ОБНОВЛЕНО '+state.updated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
     render();
@@ -183,9 +184,9 @@
   }
   function resetFilters(){state.country='all';state.league='all';state.search='';$('search').value='';populateFilters();render();}
   $('refresh').addEventListener('click',loadFixtures);
-  $('live-count').closest('.live-summary').addEventListener('click',()=>{state.status='live';state.date='all';render();});
+  $('live-count').closest('.live-summary').addEventListener('click',()=>{state.status=state.status==='live'?'all':'live';if(state.status==='live')state.date='all';render();});
   document.querySelectorAll('.sport-tab').forEach(b=>b.addEventListener('click',()=>{state.sport=b.dataset.sport;state.country='all';state.league='all';populateFilters();render();}));
-  document.querySelectorAll('.status-tab').forEach(b=>b.addEventListener('click',()=>{state.status=b.dataset.status;if(state.status==='live')state.date='all';render();}));
+  document.querySelectorAll('.status-tab').forEach(b=>b.addEventListener('click',()=>{const next=b.dataset.status;state.status=(next==='live'&&state.status==='live')?'all':next;if(state.status==='live')state.date='all';render();}));
   $('date-strip').addEventListener('click',e=>{const b=e.target.closest('[data-date]');if(!b)return;state.date=b.dataset.date;render();});
   $('country-filter').addEventListener('change',e=>{state.country=e.target.value;state.league='all';populateFilters();render();});
   $('league-filter').addEventListener('change',e=>{state.league=e.target.value;render();});
