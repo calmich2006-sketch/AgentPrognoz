@@ -34,4 +34,4 @@ jobs:
             echo "::error::Add the TGCLOUD_TOKEN repository secret in GitHub Settings → Secrets and variables → Actions."
             exit 1
           fi
-          npx --yes --package=@tgcloud/cli tgcloud push
+          npx --yes --package=@tgcloud/cli tgcloud push --force
