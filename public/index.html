@@ -39,11 +39,10 @@
       <div class="date-strip" id="date-strip" aria-label="Выбор даты"></div>
     </section>
 
+    <div class="status-tools-row">
     <section class="status-tabs" aria-label="Статус матча">
       <button class="status-tab active" data-status="all">Все матчи</button>
-      <button class="status-tab" data-status="live"><i></i> В ЭФИРЕ</button>
-      <button class="status-tab" data-status="upcoming">Предстоящие</button>
-      <button class="status-tab" data-status="finished">Завершённые</button>
+      <button class="status-tab" data-status="live"><i></i> LIVE</button>
     </section>
 
     <section class="tools-row">
@@ -57,12 +56,13 @@
         </div>
       </details>
     </section>
+    </div>
 
     </div>
 
     <section id="league-catalog" class="league-catalog" aria-label="Выбор турнира"></section>
     <div class="results-heading" id="matches-heading" hidden>
-      <div><button class="back-to-leagues" id="back-to-leagues" type="button">← Все турниры</button><span class="section-topline">ВЫБРАННЫЙ ТУРНИР</span><h2 id="results-title">Все матчи</h2></div>
+      <div><button class="back-to-leagues" id="back-to-leagues" type="button"><span class="back-arrow">←</span><span><b>К СПИСКУ ТУРНИРОВ</b><small>Выбрать другой чемпионат</small></span></button><span class="section-topline">ВЫБРАННЫЙ ТУРНИР</span><h2 id="results-title">Все матчи</h2></div>
       <div class="results-controls"><label class="sort-control"><span>СОРТИРОВКА</span><select id="sort-order" aria-label="Сортировка по времени начала"><option value="asc">Сначала по времени</option><option value="desc">С конца расписания</option></select></label><span class="match-count" id="match-count">—</span></div>
     </div>
 
