@@ -45,14 +45,56 @@
   const fullDay=d=>d.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const days=Array.from({length:7},(_,i)=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+i);return dateKey(d);});
+  function recordRate(value){
+    if(!value)return null;
+    const nums=String(value).match(/\d+/g)?.map(Number)||[];
+    if(nums.length<2)return null;
+    const [w,l,d=0]=nums,total=w+l+d;
+    return total?((w+d*.5)/total):null;
+  }
+  function poisson(lambda,k){return Math.exp(-lambda)*Math.pow(lambda,k)/factorial(k);}
+  function factorial(n){let v=1;for(let i=2;i<=n;i++)v*=i;return v;}
+  function buildForecast(e){
+    const hr=recordRate(e.home.record),ar=recordRate(e.away.record),hasForm=hr!==null&&ar!==null;
+    const strength=(v)=>Math.max(.72,Math.min(1.3,1+(v-.5)*.48));
+    const homeFactor=hasForm?strength(hr)/((strength(hr)+strength(ar))/2):1;
+    const awayFactor=hasForm?strength(ar)/((strength(hr)+strength(ar))/2):1;
+    const baseHome=e.kind==='hockey'?3.05:1.45,baseAway=e.kind==='hockey'?2.75:1.15;
+    const lh=baseHome*homeFactor,la=baseAway*awayFactor;
+    const hp=Array.from({length:10},(_,i)=>poisson(lh,i)),ap=Array.from({length:10},(_,i)=>poisson(la,i));
+    let home=0,draw=0,away=0,over=0;
+    for(let i=0;i<10;i++)for(let j=0;j<10;j++){const p=hp[i]*ap[j];if(i>j)home+=p;else if(i===j)draw+=p;else away+=p;if(i+j>(e.kind==='hockey'?5:2))over+=p;}
+    const dc=[{name:'Победа '+e.home.name+' или ничья (1X)',p:home+draw},{name:'Победа '+e.away.name+' или ничья (X2)',p:away+draw}].sort((a,b)=>b.p-a.p)[0];
+    const totalName=e.kind==='hockey'?'Тотал больше 5.5':'Тотал больше 2.5';
+    const total=e.kind==='hockey'?over:over;
+    const totals=[{name:totalName,p:total},{name:e.kind==='hockey'?'Тотал меньше 5.5':'Тотал меньше 2.5',p:1-total}].sort((a,b)=>b.p-a.p)[0];
+    const picks=[dc,totals].map((x,i)=>({...x,prob:Math.max(.01,Math.min(.99,x.p)),fair:1/Math.max(.01,Math.min(.99,x.p)),type:i?'total':'result'}));
+    return {picks,confidence:hasForm?'Низкая · только сезонный баланс':'Низкая · мало статистики',hasForm,lambda:[lh,la]};
+  }
+  function ensureForecastModal(){
+    if($('forecast-modal'))return;
+    const el=document.createElement('div');el.id='forecast-modal';el.className='forecast-modal';el.hidden=true;
+    el.innerHTML='<div class="forecast-backdrop" data-close="1"></div><section class="forecast-dialog" role="dialog" aria-modal="true" aria-labelledby="forecast-title"><button class="forecast-close" data-close="1" aria-label="Закрыть">×</button><div class="forecast-kicker">АГЕНТ ПРОГНОЗ · МОДЕЛЬНАЯ ОЦЕНКА</div><h2 id="forecast-title">Прогнозы на матч</h2><p class="forecast-subtitle" id="forecast-subtitle"></p><div id="forecast-body"></div><p class="forecast-disclaimer">Это базовая статистическая оценка, а не обученная нейросеть. Коэффициенты букмекеров, xG, составы и травмы сейчас не подключены, поэтому value не рассчитывается. Не является гарантией результата.</p></section>';
+    document.body.appendChild(el);
+    el.addEventListener('click',ev=>{if(ev.target.dataset.close==='1')el.hidden=true;});
+    document.addEventListener('keydown',ev=>{if(ev.key==='Escape')el.hidden=true;});
+  }
+  function openForecast(e){
+    ensureForecastModal();
+    const modal=$('forecast-modal'),model=buildForecast(e);
+    $('forecast-title').textContent=e.home.name+' — '+e.away.name;
+    $('forecast-subtitle').textContent=e.league+' · '+new Date(e.date).toLocaleString('ru-RU',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+    $('forecast-body').innerHTML='<div class="forecast-confidence"><span>УВЕРЕННОСТЬ МОДЕЛИ</span><b>'+model.confidence+'</b></div>'+model.picks.map((p,i)=>'<article class="prediction-card"><div class="prediction-number">ПРОГНОЗ '+(i+1)+'</div><h3>'+esc(p.name)+'</h3><div class="prediction-metrics"><div><small>ВЕРОЯТНОСТЬ</small><b>'+Math.round(p.prob*100)+'%</b></div><div><small>СПРАВОЧНЫЙ КОЭФФ.</small><b>'+p.fair.toFixed(2)+'</b></div></div><p>Минимальный коэффициент для безубыточности по оценке модели: <b>'+p.fair.toFixed(2)+'</b>. Фактический коэффициент не получен — value неизвестно.</p></article>').join('')+'<div class="forecast-factors"><b>Что учтено</b><span>Базовое преимущество домашней площадки'+(model.hasForm?' и сезонный баланс побед/поражений из карточки ESPN.':'.')+'</span><b>Что не учтено</b><span>xG, последние матчи, личные встречи, травмы, составы, отдых, погода и движение букмекерской линии.</span></div>';
+    modal.hidden=false;
+  }
   function eventFrom(raw,league){
     const comp=raw.competitions?.[0],sides=comp?.competitors||[];
     const home=sides.find(x=>x.homeAway==='home')||sides[0],away=sides.find(x=>x.homeAway==='away')||sides[1];
     if(!home||!away||!raw.date)return null;
     const status=comp?.status||raw.status||{},type=status.type||{};
     return{id:league.path+':'+raw.id,rawId:raw.id,date:raw.date,day:localDateKey(raw.date),league:league.name,country:league.country,flag:league.flag,kind:league.kind,
-      home:{name:home.team?.displayName||home.team?.name||'Хозяева',logo:home.team?.logo,score:home.score},
-      away:{name:away.team?.displayName||away.team?.name||'Гости',logo:away.team?.logo,score:away.score},
+      home:{name:home.team?.displayName||home.team?.name||'Хозяева',logo:home.team?.logo,score:home.score,record:home.records?.[0]?.summary||home.record?.summary||null},
+      away:{name:away.team?.displayName||away.team?.name||'Гости',logo:away.team?.logo,score:away.score,record:away.records?.[0]?.summary||away.record?.summary||null},
       state:type.state||'pre',completed:!!type.completed,live:type.state==='in'||type.name==='STATUS_IN_PROGRESS'||type.name==='STATUS_HALFTIME',detail:type.shortDetail||type.detail||type.description||'',
       displayClock:status.displayClock||status.display_clock||'',period:status.period||status.periodNumber||0};
   }
@@ -142,7 +184,7 @@
     const label=e.live?'LIVE':e.completed?(e.detail||'Завершён'):e.detail&&e.detail!=='Scheduled'?e.detail:'Начало';
     const period=e.kind==='hockey'?(e.period?e.period+'-й период':''):'';
     const clock=e.live?(e.displayClock||e.detail||'Идёт матч'):'';
-    return'<article class="match-card '+(e.live?'is-live':'')+'"><div class="match-time"><b>'+time+'</b><small>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+'</small></div><div class="teams">'+teamMarkup(e.away,e.away.score,has)+teamMarkup(e.home,e.home.score,has)+'</div><div class="match-state '+(e.live?'live':'')+'"><b>'+(e.live?'LIVE':esc(label))+'</b>'+(e.live?'<span class="live-clock">'+esc(clock)+'</span>'+(period?'<span class="live-period">'+esc(period)+'</span>':''):'')+'</div></article>';
+    return'<article class="match-card '+(e.live?'is-live':'')+'" data-match-id="'+esc(e.id)+'" tabindex="0" role="button" aria-label="Открыть прогноз: '+esc(e.home.name)+' — '+esc(e.away.name)+'"><div class="match-time"><b>'+time+'</b><small>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+'</small></div><div class="teams">'+teamMarkup(e.away,e.away.score,has)+teamMarkup(e.home,e.home.score,has)+'</div><div class="match-state '+(e.live?'live':'')+'"><b>'+(e.live?'LIVE':esc(label))+'</b>'+(e.live?'<span class="live-clock">'+esc(clock)+'</span>'+(period?'<span class="live-period">'+esc(period)+'</span>':''):'')+'</div></article>';
   }
   function render(){
     renderDates();
@@ -194,7 +236,7 @@
   $('search').addEventListener('input',e=>{state.search=e.target.value.trim();render();});
   $('clear-search').addEventListener('click',()=>{$('search').value='';state.search='';render();$('search').focus();});
   $('reset-filters').addEventListener('click',resetFilters);
-  $('matches').addEventListener('click',e=>{if(e.target.id==='retry')loadFixtures();});
+  $('matches').addEventListener('click',ev=>{if(ev.target.id==='retry'){loadFixtures();return;}const card=ev.target.closest('[data-match-id]');if(card){const match=state.events.find(x=>x.id===card.dataset.matchId);if(match)openForecast(match);}});$('matches').addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('[data-match-id]')){ev.preventDefault();const match=state.events.find(x=>x.id===ev.target.dataset.matchId);if(match)openForecast(match);}});
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshLiveScores();});
   loadFixtures();
 })();
