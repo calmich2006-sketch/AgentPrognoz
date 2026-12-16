@@ -1,6 +1,14 @@
 name: Deploy AgentPrognoz to Telegram Serverless
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'public/**'
+      - 'tgcloud/**'
+      - 'tgcloud.jsonc'
+      - '.github/workflows/deploy-tgcloud.yml'
   workflow_dispatch:
 
 permissions:
