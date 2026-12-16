@@ -94,6 +94,7 @@
     state.updated=new Date();
     $('updated-at').textContent=state.error?'ИСТОЧНИК ВРЕМЕННО НЕДОСТУПЕН':'МАТЧИ ЗАГРУЖЕНЫ · ОБНОВЛЯЕМ ОСТАЛЬНЫЕ';
     populateFilters();render();
+    if(!state.liveTimer){state.liveTimer=setInterval(refreshLiveScores,20000);refreshLiveScores();}
     // Load the remaining six-day schedule in the background without blocking the first screen.
     await runBatch(background,18);
     state.error=state.events.length===0&&failures===priority.length+background.length;
@@ -193,5 +194,5 @@
   $('reset-filters').addEventListener('click',resetFilters);
   $('matches').addEventListener('click',e=>{if(e.target.id==='retry')loadFixtures();});
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshLiveScores();});
-  loadFixtures().then(()=>{state.liveTimer=setInterval(refreshLiveScores,20000);refreshLiveScores();});
+  loadFixtures();
 })();
