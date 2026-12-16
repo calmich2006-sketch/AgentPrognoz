@@ -1,5 +1,19 @@
 (() => {
   const tg=window.Telegram?.WebApp;
+  const themeButton=document.getElementById('theme-toggle');
+  let savedTheme='dark';
+  try{savedTheme=localStorage.getItem('agentprognoz-theme')||'dark';}catch(_){}
+  document.body.dataset.theme=savedTheme==='light'?'light':'dark';
+  function applyTheme(theme){
+    const next=theme==='light'?'light':'dark';
+    document.body.dataset.theme=next;
+    try{localStorage.setItem('agentprognoz-theme',next);}catch(_){}
+    themeButton?.setAttribute('aria-label',next==='dark'?'Включить светлую тему':'Включить тёмную тему');
+    themeButton?.setAttribute('title',next==='dark'?'Светлая тема':'Тёмная тема');
+    if(tg){try{tg.setHeaderColor(next==='light'?'#F4F5F7':'#08090B');tg.setBackgroundColor(next==='light'?'#F4F5F7':'#08090B');}catch(_){}}
+  }
+  applyTheme(document.body.dataset.theme);
+  themeButton?.addEventListener('click',()=>applyTheme(document.body.dataset.theme==='dark'?'light':'dark'));
   if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#11100F');tg.setBackgroundColor('#11100F');}catch(_){}}
   const API_HOSTS=['https://site.api.espn.com/apis/site/v2/sports','https://site.web.api.espn.com/apis/site/v2/sports'];
   const LEAGUES=[
