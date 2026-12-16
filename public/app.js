@@ -284,6 +284,13 @@
     if(button)showPage(button.dataset.page);
   });
   renderTelegramProfile();
+  const stickyControls=document.querySelector('.sticky-match-controls');
+  const updateStickyDensity=()=>{
+    if(!stickyControls)return;
+    stickyControls.classList.toggle('is-compact',window.scrollY>150);
+  };
+  window.addEventListener('scroll',updateStickyDensity,{passive:true});
+  updateStickyDensity();
   $('refresh').addEventListener('click',loadFixtures);
   $('sort-order').addEventListener('change',e=>{state.sort=e.target.value;render();});
   $('live-count').closest('.live-summary').addEventListener('click',()=>{state.status=state.status==='live'?'all':'live';if(state.status==='live')state.date='all';render();});
