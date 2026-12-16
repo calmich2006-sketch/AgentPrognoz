@@ -1,6 +1,6 @@
 (() => {
   const tg=window.Telegram?.WebApp;
-  if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#17171d');tg.setBackgroundColor('#17171d');}catch(_){}}
+  if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#080b18');tg.setBackgroundColor('#080b18');}catch(_){}}
   const API='https://site.api.espn.com/apis/site/v2/sports';
   const LEAGUES=[
     {sport:'football',path:'soccer/eng.1',name:'Премьер-лига',country:'Англия',flag:'ENG',kind:'football'},
@@ -92,7 +92,7 @@
     const label=e.live?'LIVE':e.completed?(e.detail||'Завершён'):e.detail&&e.detail!=='Scheduled'?e.detail:'Начало';
     const period=e.kind==='hockey'?(e.period?e.period+'-й период':''):'';
     const clock=e.live?(e.displayClock||e.detail||'Идёт матч'):'';
-    return'<article class="match-card '+(e.live?'is-live':'')+'"><div class="match-time"><b>'+time+'</b><small>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+'</small></div><div class="teams">'+teamMarkup(e.away,e.away.score,has)+teamMarkup(e.home,e.home.score,has)+'</div><div class="match-state '+(e.live?'live':'')+'"><b>'+(e.live?'● LIVE':esc(label))+'</b>'+(e.live?'<span class="live-clock">'+esc(clock)+'</span>'+(period?'<span class="live-period">'+esc(period)+'</span>':''):'')+'</div></article>';
+    return'<article class="match-card '+(e.live?'is-live':'')+'"><div class="match-time"><b>'+time+'</b><small>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+'</small></div><div class="teams">'+teamMarkup(e.away,e.away.score,has)+teamMarkup(e.home,e.home.score,has)+'</div><div class="match-state '+(e.live?'live':'')+'"><b>'+(e.live?'LIVE':esc(label))+'</b>'+(e.live?'<span class="live-clock">'+esc(clock)+'</span>'+(period?'<span class="live-period">'+esc(period)+'</span>':''):'')+'</div></article>';
   }
   function render(){
     renderDates();
