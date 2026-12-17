@@ -461,7 +461,7 @@
     catalog.hidden=state.view!=='leagues';heading.hidden=state.view!=='matches';matches.hidden=state.view!=='matches';document.querySelectorAll('.view-switch').forEach(b=>{const active=b.dataset.view===state.view;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
     if(state.view==='leagues'){renderLeagueCatalog();}
     document.querySelectorAll('.sport-tab').forEach(b=>b.classList.toggle('active',b.dataset.sport===state.sport));
-    document.querySelectorAll('.status-tab').forEach(b=>b.classList.toggle('active',b.dataset.status===state.status));
+    const liveButton=document.querySelector('.sport-live-tab');if(liveButton){liveButton.classList.toggle('active',state.status==='live');liveButton.setAttribute('aria-pressed',String(state.status==='live'));}
     const activeFilters=state.country!=='all'||state.league!=='all';$('filter-details').classList.toggle('has-filter',activeFilters);$('filter-count').textContent=activeFilters?'· '+(Number(state.country!=='all')+Number(state.league!=='all')):'';$('filter-count').hidden=!activeFilters;
     $('dashboard-live').textContent=state.events.filter(e=>e.live).length;
     $('total-count').textContent=state.events.length;
@@ -554,6 +554,8 @@
   $('saved-list').addEventListener('click',ev=>{const b=ev.target.closest('[data-remove-saved]');if(!b)return;state.saved=state.saved.filter(x=>x.id!==b.dataset.removeSaved);persistSaved();renderSaved();});
   $('clear-saved').addEventListener('click',()=>{if(!state.saved.length)return;state.saved=[];persistSaved();renderSaved();});
   const stickyControls=document.querySelector('.sticky-match-controls');
+  const collapseButton=$('controls-collapse');
+  collapseButton?.addEventListener('click',()=>{const collapsed=stickyControls.classList.toggle('is-collapsed');collapseButton.setAttribute('aria-expanded',String(!collapsed));collapseButton.querySelector('span').textContent=collapsed?'Показать панель':'Свернуть панель';collapseButton.setAttribute('aria-label',collapsed?'Развернуть панель фильтров':'Свернуть панель фильтров');});
   const updateStickyDensity=()=>{
     if(!stickyControls)return;
     const compact=window.scrollY>150;
@@ -563,14 +565,14 @@
   window.addEventListener('scroll',updateStickyDensity,{passive:true});
   updateStickyDensity();
   $('refresh').addEventListener('click',loadFixtures);
-  $('league-catalog').addEventListener('click',e=>{const b=e.target.closest('[data-league]');if(!b)return;state.league=b.dataset.league;state.country=b.dataset.country;state.sport=b.dataset.kind;populateFilters();state.view='matches';render();window.scrollTo({top:0,behavior:'smooth'});});
-  $('view-switcher').addEventListener('click',e=>{const button=e.target.closest('[data-view]');if(!button||button.dataset.view===state.view)return;state.view=button.dataset.view;state.country='all';state.league='all';state.search='';$('search').value='';state.status='all';populateFilters();$('filter-details').open=false;render();window.scrollTo({top:0,behavior:'smooth'});});
+  $('league-catalog').addEventListener('click',e=>{const b=e.target.closest('[data-league]');if(!b)return;state.league=b.dataset.league;state.country=b.dataset.country;state.sport=b.dataset.kind;populateFilters();state.view='matches';const y=window.scrollY;render();requestAnimationFrame(()=>window.scrollTo({top:y,behavior:'auto'}));});
+  $('view-switcher').addEventListener('click',e=>{const button=e.target.closest('[data-view]');if(!button||button.dataset.view===state.view)return;const y=window.scrollY;state.view=button.dataset.view;state.country='all';state.league='all';state.search='';$('search').value='';state.status='all';populateFilters();$('filter-details').open=false;render();requestAnimationFrame(()=>window.scrollTo({top:y,behavior:'auto'}));});
 
   $('search-expand').addEventListener('click',()=>{stickyControls.classList.add('search-expanded');$('search').focus();});
   $('sort-order').addEventListener('change',e=>{state.sort=e.target.value;render();});
 
   document.querySelectorAll('.sport-tab').forEach(b=>b.addEventListener('click',()=>{state.sport=b.dataset.sport;state.country='all';state.league='all';populateFilters();renderPreservingViewport();}));
-  document.querySelectorAll('.status-tab').forEach(b=>b.addEventListener('click',()=>{const next=b.dataset.status;state.status=(next==='live'&&state.status==='live')?'all':next;if(state.status==='live')state.date='all';renderPreservingViewport();}));
+  document.querySelector('.sport-live-tab')?.addEventListener('click',()=>{state.status=state.status==='live'?'all':'live';if(state.status==='live')state.date='all';renderPreservingViewport();});
   $('date-strip').addEventListener('click',e=>{const b=e.target.closest('[data-date]');if(!b)return;state.date=b.dataset.date;renderPreservingViewport();});
   $('country-filter').addEventListener('change',e=>{state.country=e.target.value;state.league='all';populateFilters();render();});
   $('league-filter').addEventListener('change',e=>{state.league=e.target.value;render();});
