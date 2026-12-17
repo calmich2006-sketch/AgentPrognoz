@@ -522,3 +522,72 @@ body[data-theme=light] .view-switch.active{
  .controls-quick-tools .reset-filters-inline{height:42px}
  .all-leagues-card{margin:0 0 12px;width:100%}
 }
+
+/* Fix: keep the complete schedule toolbar sticky and on a single mobile row */
+.sticky-match-controls{
+ position:-webkit-sticky!important;
+ position:sticky!important;
+ top:0!important;
+ z-index:120!important;
+ align-self:start;
+ width:auto;
+}
+.controls-collapse-row{
+ display:flex!important;
+ flex-flow:row nowrap!important;
+ align-items:center!important;
+ width:100%;
+ gap:6px!important;
+ min-width:0;
+}
+.controls-quick-tools{
+ display:flex!important;
+ flex:1 1 auto!important;
+ flex-flow:row nowrap!important;
+ align-items:center!important;
+ gap:5px!important;
+ min-width:0!important;
+ width:0;
+}
+.controls-quick-tools .tools-row{
+ display:flex!important;
+ flex:1 1 auto!important;
+ flex-flow:row nowrap!important;
+ align-items:center!important;
+ gap:5px!important;
+ min-width:0!important;
+ width:0!important;
+}
+.controls-quick-tools .search-wrap{
+ flex:1 1 0!important;
+ width:0!important;
+ min-width:0!important;
+}
+.controls-quick-tools .filter-details,
+.controls-quick-tools .reset-filters-inline,
+.controls-quick-tools .sort-toggle,
+.controls-collapse{
+ flex:0 0 auto!important;
+}
+.controls-quick-tools .filter-details summary{width:38px!important}
+.controls-quick-tools .reset-filters-inline{padding-left:8px!important;padding-right:8px!important}
+.controls-quick-tools .sort-toggle{width:39px!important}
+.controls-collapse{margin-left:0!important;width:44px!important;min-width:44px!important}
+@media(max-width:600px){
+ .sticky-match-controls{top:0!important;padding-top:5px!important;padding-bottom:8px!important}
+ .controls-collapse-row{gap:5px!important;min-height:44px!important;margin:0!important}
+ .controls-quick-tools{gap:4px!important}
+ .controls-quick-tools .tools-row{gap:4px!important}
+ .controls-quick-tools .search-wrap{height:42px!important;padding:0 7px!important}
+ .controls-quick-tools .filter-details summary{width:36px!important;height:42px!important}
+ .controls-quick-tools .reset-filters-inline{height:42px!important;padding:0 7px!important}
+ .controls-quick-tools .sort-toggle{width:38px!important;height:42px!important}
+ .controls-collapse{width:43px!important;min-width:43px!important;height:42px!important;min-height:42px!important}
+}
+@media(max-width:380px){
+ .controls-quick-tools .reset-filters-inline{width:36px!important;padding:0!important;font-size:0!important}
+ .controls-quick-tools .reset-filters-inline svg{width:16px!important;height:16px!important}
+ .controls-quick-tools .filter-details summary{width:34px!important}
+ .controls-quick-tools .sort-toggle{width:36px!important}
+ .controls-collapse{width:40px!important;min-width:40px!important}
+}
