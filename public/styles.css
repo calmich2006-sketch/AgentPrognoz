@@ -611,3 +611,75 @@ body[data-theme=light] .view-switch.active{
 .sticky-match-controls.is-collapsed .controls-collapse{
  display:grid!important;
 }
+
+/* Brand-led dashboard refinement: tighter hero, visible logo, aligned metrics */
+.app{padding-top:0}
+.page-intro{padding-top:0;padding-bottom:7px}
+.page-intro h1{font-size:clamp(36px,7vw,48px)}
+.insight-strip{
+ position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;
+ grid-template-rows:auto auto;align-items:center;column-gap:12px;row-gap:12px;
+ min-height:0;padding:16px 16px 13px;margin:0 0 7px;overflow:hidden;
+ background:linear-gradient(125deg,rgba(28,39,58,.98),rgba(15,23,37,.98));
+ border:1px solid rgba(151,177,218,.19);border-radius:19px;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.045),0 10px 28px rgba(0,0,0,.12);
+}
+.insight-copy{grid-column:1;grid-row:1;position:relative;z-index:1}
+.insight-title-row{margin-top:5px}
+.insight-title-copy{min-width:0}
+.insight-brand-name{font-size:8px;letter-spacing:.16em;color:#aab8cf;margin-bottom:3px}
+.insight-copy h2{font-size:clamp(25px,5vw,32px);line-height:1.04;font-weight:800;letter-spacing:-.065em;white-space:nowrap}
+.brand-period{color:#8fb6ff}
+.insight-brand-logo{
+ grid-column:2;grid-row:1;position:static;width:62px;height:62px;opacity:1;
+ object-fit:cover;border-radius:17px;border:1px solid rgba(255,255,255,.2);
+ box-shadow:0 8px 24px rgba(0,0,0,.2);background:rgba(255,255,255,.05)
+}
+.insight-metrics{
+ grid-column:1/-1;grid-row:2;display:grid;grid-template-columns:1fr 1fr 1fr;
+ gap:0;padding-top:10px;border-top:1px solid rgba(255,255,255,.09);
+}
+.insight-metrics article{min-width:0;padding:0 10px;border-right:1px solid rgba(255,255,255,.07)}
+.insight-metrics article:first-child{padding-left:0}
+.insight-metrics article:last-child{border:0;padding-right:0}
+.insight-metrics small{font-size:8px;letter-spacing:.14em}
+.insight-metrics b{font-size:22px;letter-spacing:-.04em}
+.insight-metrics span{font-size:10px}
+.utility-actions{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:0 0 8px;padding-right:2px}
+.utility-actions .icon-button{width:38px;height:38px;border-radius:13px;background:var(--panel2);border-color:var(--line2);color:var(--muted)}
+.utility-actions .icon-button:hover{transform:translateY(-2px);color:var(--text);border-color:rgba(143,182,255,.35)}
+/* Consistent, subtle motion across the app */
+.insight-strip{animation:dashboard-enter .48s cubic-bezier(.2,.75,.25,1) both}
+.page-intro{animation:dashboard-enter .4s ease both}
+@keyframes dashboard-enter{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+.view-switch,.sport-tab,.date-chip,.filter-details summary,.sort-toggle,.reset-filters-inline,.controls-collapse,.icon-button,.bottom-nav-item,.league-card{
+ transition:transform .2s cubic-bezier(.2,.75,.25,1),background .22s ease,color .22s ease,border-color .22s ease,box-shadow .22s ease;
+}
+.view-switch:active,.sport-tab:active,.date-chip:active,.filter-details summary:active,.sort-toggle:active,.reset-filters-inline:active,.controls-collapse:active,.bottom-nav-item:active,.league-card:active{transform:scale(.97)}
+.secondary-page{animation:dashboard-enter .32s ease both}
+.matches .day-group{animation:dashboard-enter .32s ease both}
+@media(max-width:600px){
+ .app{padding-top:0}
+ .page-intro{padding-top:0;padding-bottom:6px}
+ .page-intro h1{font-size:clamp(35px,8vw,46px)}
+ .insight-strip{grid-template-columns:minmax(0,1fr) 58px;column-gap:9px;row-gap:10px;padding:13px 13px 11px;margin-bottom:6px;border-radius:17px}
+ .insight-brand-logo{width:54px;height:54px;border-radius:15px;opacity:1;right:auto}
+ .insight-copy h2{font-size:clamp(23px,6vw,29px)}
+ .insight-brand-name{font-size:7px}
+ .insight-metrics{padding-top:9px}
+ .insight-metrics article{padding:0 8px}
+ .insight-metrics b{font-size:20px}
+ .insight-metrics span{font-size:9px}
+ .utility-actions{margin:0 0 6px;gap:7px}
+ .utility-actions .icon-button{width:36px;height:36px}
+}
+@media(max-width:370px){
+ .insight-strip{grid-template-columns:minmax(0,1fr) 48px;padding:12px 11px 10px}
+ .insight-brand-logo{width:46px;height:46px}
+ .insight-copy h2{font-size:22px}
+ .insight-metrics b{font-size:18px}
+}
+@media(prefers-reduced-motion:reduce){
+ .insight-strip,.page-intro,.secondary-page,.matches .day-group{animation:none!important}
+ .view-switch,.sport-tab,.date-chip,.filter-details summary,.sort-toggle,.reset-filters-inline,.controls-collapse,.icon-button,.bottom-nav-item,.league-card{transition:none!important}
+}
