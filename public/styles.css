@@ -273,3 +273,34 @@ body[data-theme=light] .bottom-nav-item.active{color:#326bd0;background:rgba(65,
    let browser scroll anchoring jump the page while match cards are replaced. */
 #matches{min-height:clamp(280px,42svh,520px);overflow-anchor:none}
 .sticky-match-controls,.date-section,.status-tools-row{overflow-anchor:none}
+
+
+/* Primary view selector: native-feeling segmented control */
+.view-switcher{
+  display:grid;grid-template-columns:1fr 1fr;gap:5px;width:100%;
+  padding:5px;margin:0 0 13px;border:1px solid var(--line2);border-radius:16px;
+  background:color-mix(in srgb,var(--panel) 92%,transparent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.035),0 7px 22px rgba(0,0,0,.09);
+}
+.view-switch{
+  min-height:49px;display:flex;align-items:center;justify-content:center;gap:9px;
+  padding:10px 14px;border:1px solid transparent;border-radius:12px;
+  color:var(--muted);font-size:13px;font-weight:700;letter-spacing:-.02em;
+  transition:background .2s ease,color .2s ease,border-color .2s ease,box-shadow .2s ease,transform .15s ease;
+}
+.view-switch svg{width:17px;height:17px;flex:none;stroke-width:1.9}
+.view-switch:active{transform:scale(.985)}
+.view-switch.active{
+  color:#fff;background:linear-gradient(135deg,#477bd0,#315fae);
+  border-color:rgba(151,187,248,.22);
+  box-shadow:0 4px 13px rgba(48,91,159,.28),inset 0 1px 0 rgba(255,255,255,.17);
+}
+body[data-theme=light] .view-switch.active{
+  color:#fff;background:linear-gradient(135deg,#376fcf,#5b8de7);
+  box-shadow:0 4px 13px rgba(48,91,159,.18),inset 0 1px 0 rgba(255,255,255,.2);
+}
+.view-switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:600px){
+  .view-switcher{margin-bottom:11px;padding:4px;border-radius:15px}
+  .view-switch{min-height:48px;padding:9px 8px;font-size:12px;gap:7px}
+}
