@@ -449,3 +449,51 @@ body[data-theme=light] .view-switch.active{
  .sticky-match-controls .sport-tabs .sport-tab{min-height:35px;padding:7px 5px;font-size:11px}
  .sport-live-tab{min-width:70px;min-height:39px;padding:0 10px;font-size:11px}
 }
+
+/* Compact header utilities and brighter sticky rail */
+.sticky-match-controls{background:color-mix(in srgb,var(--panel2) 94%,transparent);border-bottom-color:var(--line2)}
+.controls-collapse-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;margin:0 0 8px}
+.controls-quick-tools{flex:1;min-width:0}
+.controls-quick-tools .tools-row{width:100%;display:flex;align-items:center;gap:6px}
+.controls-quick-tools .search-wrap{flex:1 1 auto;width:auto;min-width:0;height:42px}
+.controls-quick-tools .filter-details{flex:none}
+.controls-quick-tools .filter-details summary{width:42px;height:42px}
+.controls-quick-tools .reset-filters-inline{height:42px;padding:0 10px;white-space:nowrap}
+.controls-collapse{flex:0 0 auto;min-width:94px;min-height:44px;padding:0 10px;border-radius:12px;font-size:11px;white-space:nowrap}
+.controls-collapse svg{width:16px;height:16px}
+.sticky-match-controls.is-collapsed .controls-quick-tools{display:none}
+.match-card{padding:10px 12px 8px}
+.match-card-top{margin-bottom:8px;min-height:14px}
+.match-state{font-size:0}
+.match-state b{font-size:9px}
+.match-state small{font-size:9px}
+.matchup{min-height:36px}
+.match-card-bottom{margin-top:8px;padding-top:7px}
+.match-card.is-upcoming .match-card-top{margin-bottom:3px}
+.match-card.is-upcoming .match-center .upcoming-score{font-size:19px;letter-spacing:-.02em;color:var(--text);font-variant-numeric:tabular-nums}
+.match-card.is-upcoming .match-card-top .match-time{color:var(--muted)}
+@media(max-width:600px){
+ .controls-collapse-row{gap:6px;min-height:44px;margin-bottom:7px}
+ .controls-quick-tools .tools-row{gap:5px}
+ .controls-quick-tools .search-wrap{height:42px;padding:0 8px;gap:6px}
+ .controls-quick-tools .search-wrap>svg{width:16px;height:16px}
+ .controls-quick-tools .search-wrap input{font-size:12px}
+ .controls-quick-tools .filter-details summary{width:39px;height:42px}
+ .controls-quick-tools .reset-filters-inline{height:42px;padding:0 8px;font-size:10px}
+ .controls-collapse{min-width:82px;min-height:44px;padding:0 8px;font-size:10px}
+ .controls-collapse svg{width:15px;height:15px}
+ .match-card{padding:9px 10px 7px;border-radius:14px}
+ .match-card-top{margin-bottom:6px}
+ .match-card .match-team img,.match-card .team-logo-placeholder{width:32px;height:32px;flex-basis:32px}
+ .match-card .match-team{gap:6px}
+ .match-card .match-team b{font-size:12px;line-height:1.15}
+ .match-card .matchup{grid-template-columns:minmax(0,1fr) 48px minmax(0,1fr);gap:3px;min-height:32px}
+ .match-card .match-score{font-size:18px}
+ .match-card-bottom{margin-top:7px;padding-top:6px;font-size:7px}
+ .match-card-bottom>b{font-size:7px}
+}
+@media(max-width:370px){
+ .controls-collapse{min-width:74px;padding:0 6px;font-size:9px}
+ .controls-quick-tools .reset-filters-inline{width:38px;padding:0;font-size:0}
+ .controls-quick-tools .reset-filters-inline svg{width:16px;height:16px}
+}
