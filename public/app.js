@@ -387,8 +387,10 @@
     state.error=state.events.length===0&&failures===todayJobs.length+laterJobs.length;
     state.updated=new Date();
     $('updated-at').textContent=state.error?'ИСТОЧНИК ВРЕМЕННО НЕДОСТУПЕН':'ОБНОВЛЕНО '+state.updated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
-    render();
+    const visibleNow=filtered().map(e=>e.id).join('|');
+    if(visibleNow!==lastRenderedVisibleIds)renderPreservingViewport();
   }
+  let lastRenderedVisibleIds='';
   function filtered(){
     return state.events.filter(e=>{
       if(state.sport!=='all'&&e.kind!==state.sport)return false;
@@ -481,6 +483,7 @@
       const html=Array.from(byLeague.entries()).map(([name,list])=>'<div class="league-label"><img class="flag-img" src="https://flagcdn.com/w40/'+({ENG:'gb',ESP:'es',GER:'de',ITA:'it',FRA:'fr',NED:'nl',POR:'pt',BEL:'be',TUR:'tr',SCO:'gb',RUS:'ru',USA:'us',MEX:'mx',BRA:'br',ARG:'ar',KSA:'sa',UEFA:'eu',NHL:'us'}[list[0].flag]||'un')+'.png" alt="" loading="lazy">'+esc(list[0].country)+' · '+esc(name)+'<small>'+list.length+' матча</small></div>'+list.map(card).join('')).join('');
       return'<section class="day-group"><h3 class="day-title">'+esc(heading)+'</h3>'+html+'</section>';
     }).join('');
+    lastRenderedVisibleIds=events.map(e=>e.id).join('|');
   }
   // Keep the calendar and filter rail pinned to the same viewport position
   // when a date/status change replaces a match list of a different height.
@@ -512,10 +515,30 @@
     const results=await limitedMap(jobs,16,job=>fetchLeagueDay(job));
     let ok=0;const updates=new Map();for(const result of results)if(Array.isArray(result)){ok++;for(const e of result)updates.set(e.id,e);}
     if(!ok){$('updated-at').textContent='НЕТ СВЯЗИ С ИСТОЧНИКОМ РЕЗУЛЬТАТОВ';state.liveRefreshing=false;return;}
+    const beforeVisible=filtered().map(e=>e.id).join('|');
     const merged=new Map(state.events.map(e=>[e.id,e]));
     for(const[id,e]of updates)merged.set(id,{...merged.get(id),...e});
     state.events=Array.from(merged.values()).sort((a,b)=>new Date(a.date)-new Date(b.date));
-    state.liveUpdated=new Date();$('updated-at').textContent='ОБНОВЛЕНИЕ СЧЁТА · '+state.liveUpdated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});state.liveRefreshing=false;renderPreservingViewport();
+    const afterVisible=filtered().map(e=>e.id).join('|');
+    state.liveUpdated=new Date();$('updated-at').textContent='ОБНОВЛЕНИЕ СЧЁТА · '+state.liveUpdated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    state.liveRefreshing=false;
+    if(beforeVisible!==afterVisible){renderPreservingViewport();return;}
+    // Update only changing match fields. Keep card and logo DOM nodes mounted to avoid flicker/jumps.
+    for(const event of updates.values()){
+      const node=document.querySelector('[data-match-id="'+CSS.escape(event.id)+'"]');
+      if(!node)continue;
+      const fresh=document.createElement('div');fresh.innerHTML=card(event);
+      const next=fresh.firstElementChild;if(!next)continue;
+      node.classList.toggle('is-live',event.live);
+      const oldTime=node.querySelector('.match-time'),newTime=next.querySelector('.match-time');
+      if(oldTime&&newTime&&oldTime.textContent!==newTime.textContent)oldTime.textContent=newTime.textContent;
+      const oldState=node.querySelector('.match-state'),newState=next.querySelector('.match-state');
+      if(oldState&&newState&&oldState.outerHTML!==newState.outerHTML)oldState.replaceWith(newState);
+      else if(!oldState&&newState)node.querySelector('.match-card-top')?.append(newState);
+      const oldScore=node.querySelector('.match-score'),newScore=next.querySelector('.match-score');
+      if(oldScore&&newScore&&oldScore.outerHTML!==newScore.outerHTML)oldScore.replaceWith(newScore);
+    }
+    $('dashboard-live').textContent=state.events.filter(e=>e.live).length;
   }
   function resetFilters(){state.country='all';state.league='all';state.search='';$('search').value='';populateFilters();render();$('filter-details').open=false;}
   function renderTelegramProfile(){
