@@ -1,8 +1,8 @@
 (() => {
   const tg=window.Telegram?.WebApp;
   const themeButton=document.getElementById('theme-toggle');
-  let savedTheme='light';
-  try{savedTheme=localStorage.getItem('agentprognoz-theme')||'light';}catch(_){}
+  let savedTheme='dark';
+  try{savedTheme=localStorage.getItem('agentprognoz-theme')||'dark';}catch(_){}
   document.body.dataset.theme=savedTheme==='light'?'light':'dark';
   function applyTheme(theme){
     const next=theme==='light'?'light':'dark';
