@@ -2502,3 +2502,19 @@ body{background:radial-gradient(ellipse at 50% -18%,rgba(210,181,138,.075),trans
 .analysis-empty{display:block;line-height:1.55}
 .analysis-loading .spinner{flex:0 0 18px}
 @media(max-width:520px){.live-analysis{padding:14px;margin-top:16px}.analysis-table-head,.analysis-table-row{grid-template-columns:minmax(85px,1.2fr) minmax(52px,1fr) minmax(52px,1fr);gap:6px;padding:10px 8px}.analysis-table-row{font-size:11px}.analysis-table-head{font-size:8px}.analysis-leaders,.analysis-injuries,.analysis-odds{grid-template-columns:1fr}}
+
+
+/* RECENT FORM MODEL */
+.recent-form-panel{margin:18px 0;padding:18px;border:1px solid var(--border,rgba(255,255,255,.09));border-radius:16px;background:var(--surface-2,rgba(255,255,255,.025))}
+.recent-form-title{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.recent-form-title b{font-size:11px;letter-spacing:.1em}
+.recent-form-title small,.recent-form-teams small{font-size:11px;color:var(--muted,#92949b)}
+.recent-form-teams{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.recent-form-teams>div{display:grid;gap:9px;min-width:0}
+.recent-form-teams>div>b{font-size:13px;overflow-wrap:anywhere}
+.recent-form-results{display:flex;gap:5px}
+.recent-form-results i{display:grid;place-items:center;width:23px;height:23px;border-radius:6px;font-size:10px;font-style:normal;font-weight:800}
+.recent-form-results .win{background:rgba(95,165,125,.18);color:#79c99a}
+.recent-form-results .draw{background:rgba(190,165,105,.18);color:#d5b875}
+.recent-form-results .loss{background:rgba(190,100,100,.18);color:#dc8585}
+@media(max-width:520px){.recent-form-panel{padding:14px}.recent-form-title{align-items:flex-start;flex-direction:column;gap:5px}.recent-form-teams{gap:9px}}
