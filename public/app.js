@@ -458,7 +458,7 @@
   function render(){
     renderDates();
     const catalog=$('league-catalog'),heading=$('matches-heading'),matches=$('matches');
-    catalog.hidden=state.view!=='leagues';heading.hidden=state.view!=='matches';matches.hidden=state.view!=='matches';$('back-to-leagues').hidden=state.view!=='matches';
+    catalog.hidden=state.view!=='leagues';heading.hidden=state.view!=='matches';matches.hidden=state.view!=='matches';document.querySelectorAll('.view-switch').forEach(b=>{const active=b.dataset.view===state.view;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
     if(state.view==='leagues'){renderLeagueCatalog();}
     document.querySelectorAll('.sport-tab').forEach(b=>b.classList.toggle('active',b.dataset.sport===state.sport));
     document.querySelectorAll('.status-tab').forEach(b=>b.classList.toggle('active',b.dataset.status===state.status));
@@ -564,7 +564,8 @@
   updateStickyDensity();
   $('refresh').addEventListener('click',loadFixtures);
   $('league-catalog').addEventListener('click',e=>{const b=e.target.closest('[data-league]');if(!b)return;state.league=b.dataset.league;state.country=b.dataset.country;state.sport=b.dataset.kind;populateFilters();state.view='matches';render();window.scrollTo({top:0,behavior:'smooth'});});
-  $('back-to-leagues').addEventListener('click',()=>{state.view='leagues';state.country='all';state.league='all';state.search='';$('search').value='';state.status='all';populateFilters();$('filter-details').open=false;render();window.scrollTo({top:0,behavior:'smooth'});});
+  $('view-switcher').addEventListener('click',e=>{const button=e.target.closest('[data-view]');if(!button||button.dataset.view===state.view)return;state.view=button.dataset.view;state.country='all';state.league='all';state.search='';$('search').value='';state.status='all';populateFilters();$('filter-details').open=false;render();window.scrollTo({top:0,behavior:'smooth'});});
+
   $('search-expand').addEventListener('click',()=>{stickyControls.classList.add('search-expanded');$('search').focus();});
   $('sort-order').addEventListener('change',e=>{state.sort=e.target.value;render();});
 
