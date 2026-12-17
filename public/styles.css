@@ -683,3 +683,16 @@ body[data-theme=light] .view-switch.active{
  .insight-strip,.page-intro,.secondary-page,.matches .day-group{animation:none!important}
  .view-switch,.sport-tab,.date-chip,.filter-details summary,.sort-toggle,.reset-filters-inline,.controls-collapse,.icon-button,.bottom-nav-item,.league-card{transition:none!important}
 }
+
+/* Place refresh/theme actions on the title row, aligned to the right */
+.page-intro{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:0;padding-bottom:9px}
+.page-intro .intro-main{min-width:0}
+.page-intro .utility-actions{flex:none;justify-content:flex-end;margin:0 1px 0 auto;padding:0;gap:8px}
+.page-intro .utility-actions .icon-button{width:39px;height:39px;border-radius:13px}
+.insight-metrics .metric-live{justify-self:end;text-align:right}
+.insight-metrics .metric-live small,.insight-metrics .metric-live b,.insight-metrics .metric-live span{justify-self:end}
+@media(max-width:600px){
+ .page-intro{padding-bottom:8px}
+ .page-intro .utility-actions{gap:7px}
+ .page-intro .utility-actions .icon-button{width:36px;height:36px}
+}
