@@ -497,3 +497,28 @@ body[data-theme=light] .view-switch.active{
  .controls-quick-tools .reset-filters-inline{width:38px;padding:0;font-size:0}
  .controls-quick-tools .reset-filters-inline svg{width:16px;height:16px}
 }
+
+/* Latest compact schedule controls */
+.controls-collapse-row{display:flex;align-items:center;gap:7px}
+.controls-quick-tools{flex:1;min-width:0}
+.controls-quick-tools .tools-row{display:flex;align-items:center;gap:6px}
+.sort-toggle{width:39px;height:40px;flex:none;display:grid;place-items:center;border-radius:11px;background:var(--panel);border:1px solid var(--line);color:var(--muted)}
+.sort-toggle svg{width:19px;height:19px;transition:transform .18s ease}
+.sort-toggle.descending svg{transform:rotate(180deg)}
+.controls-collapse{margin-left:auto;width:44px;min-width:44px;height:40px;min-height:40px;padding:0;display:grid;place-items:center;background:#333a45;border:1px solid rgba(255,255,255,.15);color:#f4f6fa;border-radius:11px}
+.controls-collapse span{display:none}
+.controls-collapse svg{width:19px;height:19px;transition:transform .2s ease}
+.controls-collapse[aria-expanded="false"] svg{transform:rotate(180deg)}
+.sticky-match-controls .date-section{margin-top:7px;margin-bottom:10px}
+.sticky-match-controls .date-strip{margin-bottom:0}
+.search-wrap input{font-size:16px}
+@media(max-width:600px){
+ .sticky-match-controls{padding-top:6px}
+ .sticky-match-controls .date-section{margin-top:5px;margin-bottom:9px}
+ .controls-collapse{width:44px;min-width:44px;height:42px;min-height:42px;background:#3a424e;border-color:rgba(255,255,255,.18)}
+ .sort-toggle{width:40px;height:42px}
+ .controls-quick-tools .search-wrap{flex:1;min-width:0}
+ .controls-quick-tools .search-wrap input{font-size:16px!important}
+ .controls-quick-tools .reset-filters-inline{height:42px}
+ .all-leagues-card{margin:0 0 12px;width:100%}
+}
