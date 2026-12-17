@@ -286,6 +286,23 @@
     'Al Nassr':'Аль-Наср','Al-Nassr':'Аль-Наср','Al Hilal':'Аль-Хиляль','Al-Hilal':'Аль-Хиляль','Al Ittihad':'Аль-Иттихад','Al-Ahli':'Аль-Ахли','Al Ahli':'Аль-Ахли','Al Shabab':'Аль-Шабаб','Al Ettifaq':'Аль-Иттифак',
     'Inter Miami':'Интер Майами','New York City':'Нью-Йорк Сити','Seattle Sounders':'Сиэтл Саундерс','Atlanta United FC':'Атланта Юнайтед','Vancouver Whitecaps FC':'Ванкувер Уайткэпс','CF Montréal':'Монреаль'
   };
+
+  Object.assign(TEAM_RU,{
+    'Man City':'Манчестер Сити','Man United':'Манчестер Юнайтед','Nottm Forest':'Ноттингем Форест','Nott\'m Forest':'Ноттингем Форест',
+    'Ath Madrid':'Атлетико Мадрид','Ath Bilbao':'Атлетик Бильбао','Betis':'Бетис','Sociedad':'Реал Сосьедад','Alaves':'Алавес','Leganes':'Леганес','Valladolid':'Вальядолид',
+    'Mönchengladbach':'Боруссия Мёнхенгладбах','Gladbach':'Боруссия Мёнхенгладбах','Leverkusen':'Байер','Koln':'Кёльн','Köln':'Кёльн',
+    'Internazionale':'Интер','Inter Milan':'Интер','AC Milan':'Милан','Milan':'Милан','Hellas Verona':'Верона',
+    'Paris SG':'Пари Сен-Жермен','Paris Saint-Germain':'Пари Сен-Жермен','St Etienne':'Сент-Этьен','Saint Etienne':'Сент-Этьен',
+    'Man Utd':'Манчестер Юнайтед','Man City FC':'Манчестер Сити','Tottenham Hotspur FC':'Тоттенхэм','West Bromwich Albion':'Вест Бромвич','West Brom':'Вест Бромвич',
+    'Wolverhampton Wanderers':'Вулверхэмптон','Sheffield Utd':'Шеффилд Юнайтед','Sheffield Wed':'Шеффилд Уэнсдей','Newcastle Utd':'Ньюкасл',
+    'Racing Santander':'Расинг Сантандер','Deportivo La Coruna':'Депортиво','Deportivo La Coruña':'Депортиво','Real Zaragoza':'Реал Сарагоса',
+    'Bayern München':'Бавария','Borussia Dortmund':'Боруссия Дортмунд','Eintracht Frankfurt':'Айнтрахт Франкфурт','RB Leipzig':'РБ Лейпциг',
+    'Fenerbahce':'Фенербахче','Besiktas':'Бешикташ','Trabzonspor':'Трабзонспор','Galatasaray':'Галатасарай',
+    'Al Nassr FC':'Аль-Наср','Al Hilal SFC':'Аль-Хиляль','Al Ittihad Club':'Аль-Иттихад','Al Ahli Saudi':'Аль-Ахли',
+    'New York Red Bulls':'Нью-Йорк Ред Буллз','Sporting Kansas City':'Спортинг Канзас-Сити','San Diego FC':'Сан-Диего','FC Cincinnati':'Цинциннати',
+    'Vegas Golden Knights':'Вегас Голден Найтс','New York Islanders':'Нью-Йорк Айлендерс','New Jersey Devils':'Нью-Джерси Девилз','Carolina Hurricanes':'Каролина Харрикейнз',
+    'Seattle Kraken':'Сиэтл Кракен','Utah Mammoth':'Юта Маммот','Utah Hockey Club':'Юта'
+  });
   function russianTeamName(name){
     if(!name)return name;
     if(TEAM_RU[name])return TEAM_RU[name];
@@ -441,12 +458,11 @@
   function render(){
     renderDates();
     const catalog=$('league-catalog'),heading=$('matches-heading'),matches=$('matches');
-    catalog.hidden=state.view!=='leagues';heading.hidden=state.view!=='matches';matches.hidden=state.view!=='matches';document.querySelectorAll('.view-switch').forEach(b=>{const active=b.dataset.view===state.view;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
+    catalog.hidden=state.view!=='leagues';heading.hidden=state.view!=='matches';matches.hidden=state.view!=='matches';$('back-to-leagues').hidden=state.view!=='matches';
     if(state.view==='leagues'){renderLeagueCatalog();}
     document.querySelectorAll('.sport-tab').forEach(b=>b.classList.toggle('active',b.dataset.sport===state.sport));
     document.querySelectorAll('.status-tab').forEach(b=>b.classList.toggle('active',b.dataset.status===state.status));
     const activeFilters=state.country!=='all'||state.league!=='all';$('filter-details').classList.toggle('has-filter',activeFilters);$('filter-count').textContent=activeFilters?'· '+(Number(state.country!=='all')+Number(state.league!=='all')):'';$('filter-count').hidden=!activeFilters;
-    $('live-count').textContent=state.events.filter(e=>e.live).length;$('live-summary-label').textContent=state.status==='live'?'ПОКАЗАТЬ ВСЕ':'ПОКАЗАТЬ LIVE';$('live-count').closest('.live-summary').classList.toggle('is-active',state.status==='live');$('live-count').closest('.live-summary').setAttribute('aria-label',state.status==='live'?'Показать все матчи':'Показать матчи в прямом эфире');
     $('dashboard-live').textContent=state.events.filter(e=>e.live).length;
     $('total-count').textContent=state.events.length;
     $('saved-count').textContent=state.saved.length;
@@ -548,10 +564,10 @@
   updateStickyDensity();
   $('refresh').addEventListener('click',loadFixtures);
   $('league-catalog').addEventListener('click',e=>{const b=e.target.closest('[data-league]');if(!b)return;state.league=b.dataset.league;state.country=b.dataset.country;state.sport=b.dataset.kind;populateFilters();state.view='matches';render();window.scrollTo({top:0,behavior:'smooth'});});
-  $('view-switcher').addEventListener('click',e=>{const button=e.target.closest('[data-view]');if(!button||button.dataset.view===state.view)return;state.view=button.dataset.view;state.country='all';state.league='all';state.search='';$('search').value='';state.status='all';populateFilters();$('filter-details').open=false;render();window.scrollTo({top:0,behavior:'smooth'});});
+  $('back-to-leagues').addEventListener('click',()=>{state.view='leagues';state.country='all';state.league='all';state.search='';$('search').value='';state.status='all';populateFilters();$('filter-details').open=false;render();window.scrollTo({top:0,behavior:'smooth'});});
   $('search-expand').addEventListener('click',()=>{stickyControls.classList.add('search-expanded');$('search').focus();});
   $('sort-order').addEventListener('change',e=>{state.sort=e.target.value;render();});
-  $('live-count').closest('.live-summary').addEventListener('click',()=>{state.status=state.status==='live'?'all':'live';if(state.status==='live')state.date='all';renderPreservingViewport();});
+
   document.querySelectorAll('.sport-tab').forEach(b=>b.addEventListener('click',()=>{state.sport=b.dataset.sport;state.country='all';state.league='all';populateFilters();renderPreservingViewport();}));
   document.querySelectorAll('.status-tab').forEach(b=>b.addEventListener('click',()=>{const next=b.dataset.status;state.status=(next==='live'&&state.status==='live')?'all':next;if(state.status==='live')state.date='all';renderPreservingViewport();}));
   $('date-strip').addEventListener('click',e=>{const b=e.target.closest('[data-date]');if(!b)return;state.date=b.dataset.date;renderPreservingViewport();});
