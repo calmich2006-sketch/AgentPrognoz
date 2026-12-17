@@ -310,10 +310,9 @@
     const now=new Date(),dateKeys=[dateKey(now)];
     const yesterday=new Date(now);yesterday.setDate(yesterday.getDate()-1);dateKeys.push(dateKey(yesterday));
     const jobs=LEAGUES.flatMap(league=>dateKeys.map(day=>({league,day})));
-    const results=await limitedMap(jobs,16,async job=>{
-      const r=await fetch(API+'/'+job.league.path+'/scoreboard?dates='+job.day+'&limit=500',{headers:{Accept:'application/json'},cache:'no-store'});
-      if(!r.ok)throw new Error('HTTP '+r.status);const data=await r.json();return(data.events||[]).map(e=>eventFrom(e,job.league)).filter(Boolean);
-    });
+    // Use the same primary + fallback ESPN hosts as the initial fixture load.
+    // A temporary outage of the first host must not silently stop live-score updates.
+    const results=await limitedMap(jobs,16,job=>fetchLeagueDay(job));
     let ok=0;const updates=new Map();for(const result of results)if(Array.isArray(result)){ok++;for(const e of result)updates.set(e.id,e);}
     if(!ok){$('updated-at').textContent='НЕТ СВЯЗИ С ИСТОЧНИКОМ РЕЗУЛЬТАТОВ';state.liveRefreshing=false;return;}
     const merged=new Map(state.events.map(e=>[e.id,e]));
