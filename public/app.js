@@ -294,13 +294,17 @@
     const alias=Object.keys(TEAM_RU).find(key=>normalize(key)===normalized);
     if(alias)return TEAM_RU[alias];
     const cleaned=name.replace(/\b(FC|CF|AFC|SC|AC|Club|Football Club)\b/gi,'').replace(/\s+/g,' ').trim();
-    const translit={a:'а',b:'б',c:'к',d:'д',e:'е',f:'ф',g:'г',h:'х',i:'и',j:'дж',k:'к',l:'л',m:'м',n:'н',o:'о',p:'п',q:'к',r:'р',s:'с',t:'т',u:'у',v:'в',w:'у',x:'кс',y:'й',z:'з'};
-    const known={united:'Юнайтед',city:'Сити',town:'Таун',rovers:'Роверс',wanderers:'Уондерерс',athletic:'Атлетик',sporting:'Спортинг',real:'Реал',racing:'Расинг',county:'Каунти',hotspur:'Хотспур',saints:'Сэйнтс',albion:'Альбион',bayern:'Бавария',borussia:'Боруссия',dynamo:'Динамо',dinamo:'Динамо',olympique:'Олимпик',olympiacos:'Олимпиакос',internacional:'Интернасьонал',atletico:'Атлетико',athletico:'Атлетико'};
-    return cleaned.split(/\s+/).map(word=>{
-      if(!/[a-z]/i.test(word))return word;
-      if(known[word.toLowerCase()])return known[word.toLowerCase()];
-      return word.replace(/[a-z]/gi,ch=>translit[ch.toLowerCase()]||ch);
-    }).join(' ');
+    const known={united:'Юнайтед',city:'Сити',town:'Таун',rovers:'Роверс',wanderers:'Уондерерс',athletic:'Атлетик',sporting:'Спортинг',real:'Реал',racing:'Расинг',county:'Каунти',hotspur:'Хотспур',saints:'Сэйнтс',albion:'Альбион',bayern:'Бавария',borussia:'Боруссия',dynamo:'Динамо',dinamo:'Динамо',olympique:'Олимпик',olympiacos:'Олимпиакос',internacional:'Интернасьонал',atletico:'Атлетико',athletico:'Атлетико',rovers:'Роверс',wanderers:'Уондерерс',town:'Таун',albion:'Альбион'};
+    const transliterate=word=>{
+      let w=word.toLowerCase();
+      const rules=[[/tch/g,'ч'],[/sch/g,'ш'],[/sh/g,'ш'],[/ch/g,'ч'],[/zh/g,'ж'],[/kh/g,'х'],[/ph/g,'ф'],[/th/g,'т'],[/ck/g,'к'],[/qu/g,'кв'],[/oo/g,'у'],[/ee/g,'и'],[/ea/g,'и'],[/ou/g,'у'],[/ow/g,'ау'],[/ai/g,'эй'],[/ay/g,'эй'],[/oy/g,'ой'],[/ey/g,'ей'],[/igh/g,'ай']];
+      rules.forEach(([pattern,value])=>w=w.replace(pattern,value));
+      const map={a:'а',b:'б',c:'к',d:'д',e:'е',f:'ф',g:'г',h:'х',i:'и',j:'дж',k:'к',l:'л',m:'м',n:'н',o:'о',p:'п',q:'к',r:'р',s:'с',t:'т',u:'у',v:'в',w:'у',x:'кс',y:'и',z:'з'};
+      w=w.replace(/c(?=[eiy])/g,'s');
+      w=w.replace(/[a-z]/g,ch=>map[ch]||ch);
+      return w.charAt(0).toLocaleUpperCase('ru')+w.slice(1);
+    };
+    return cleaned.split(/\s+/).map(word=>known[word.toLowerCase()]||(/[a-z]/i.test(word)?transliterate(word):word)).join(' ');
   }
   function eventFrom(raw,league){
     const comp=raw.competitions?.[0],sides=comp?.competitors||[];
