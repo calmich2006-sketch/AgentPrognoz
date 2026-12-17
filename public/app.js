@@ -265,15 +265,28 @@
     'Inter Milan':'Интер','Inter':'Интер','AC Milan':'Милан','Milan':'Милан','Juventus':'Ювентус','Napoli':'Наполи','Roma':'Рома','Lazio':'Лацио','Atalanta':'Аталанта','Fiorentina':'Фиорентина','Bologna':'Болонья','Torino':'Торино',
     'Paris Saint-Germain':'Пари Сен-Жермен','Paris Saint Germain':'Пари Сен-Жермен','Marseille':'Марсель','Monaco':'Монако','Lyon':'Лион','Lille':'Лилль','Nice':'Ницца','Lens':'Ланс','Rennes':'Ренн',
     'Ajax':'Аякс','PSV Eindhoven':'ПСВ','Feyenoord':'Фейеноорд','Benfica':'Бенфика','Porto':'Порту','Sporting CP':'Спортинг','Celtic':'Селтик','Rangers':'Рейнджерс',
-    'Arsenal':'Арсенал','Chelsea':'Челси','Liverpool':'Ливерпуль','Pittsburgh Penguins':'Питтсбург Пингвинз','Washington Capitals':'Вашингтон Кэпиталз'
+    'Arsenal':'Арсенал','Chelsea':'Челси','Liverpool':'Ливерпуль','Pittsburgh Penguins':'Питтсбург Пингвинз','Washington Capitals':'Вашингтон Кэпиталз',
+    'Manchester City FC':'Манчестер Сити','Man City':'Манчестер Сити','Man United':'Манчестер Юнайтед','Spurs':'Тоттенхэм','Newcastle':'Ньюкасл','Wolves':'Вулверхэмптон','Brighton and Hove Albion':'Брайтон энд Хоув Альбион',
+    'Alaves':'Алавес','Deportivo Alaves':'Алавес','Athletic Bilbao':'Атлетик Бильбао','Atletico de Madrid':'Атлетико Мадрид','Real Valladolid':'Вальядолид','Las Palmas':'Лас-Пальмас','Rayo Vallecano':'Райо Вальекано','Leganes':'Леганес','Almeria':'Альмерия','Cadiz':'Кадис',
+    'Borussia Mönchengladbach':'Боруссия Мёнхенгладбах','Mainz 05':'Майнц 05','TSG Hoffenheim':'Хоффенхайм','Hoffenheim':'Хоффенхайм','FC Augsburg':'Аугсбург','Augsburg':'Аугсбург','FC Koln':'Кёльн','Köln':'Кёльн','Union Berlin':'Унион Берлин','Heidenheim':'Хайденхайм','Freiburg':'Фрайбург',
+    'Udinese':'Удинезе','Sassuolo':'Сассуоло','Genoa':'Дженоа','Sampdoria':'Сампдория','Cagliari':'Кальяри','Parma':'Парма','Como':'Комо','Lecce':'Лечче','Empoli':'Эмполи','Hellas Verona':'Верона','Verona':'Верона','Monza':'Монца',
+    'Strasbourg':'Страсбур','Stade Rennais':'Ренн','Stade de Reims':'Реймс','Toulouse':'Тулуза','Montpellier':'Монпелье','Nantes':'Нант','Brest':'Брест','Le Havre':'Гавр','Auxerre':'Осер','Saint-Etienne':'Сент-Этьен',
+    'AZ Alkmaar':'АЗ Алкмар','FC Twente':'Твенте','Utrecht':'Утрехт','Heerenveen':'Херенвен','Club Brugge':'Брюгге','Anderlecht':'Андерлехт','Union Saint-Gilloise':'Юнион Сент-Жиллуаз','Shakhtar Donetsk':'Шахтёр Донецк','Dynamo Kyiv':'Динамо Киев',
+    'Boca Juniors':'Бока Хуниорс','River Plate':'Ривер Плейт','Flamengo':'Фламенго','Palmeiras':'Палмейрас','Santos':'Сантос','Corinthians':'Коринтианс','Sao Paulo':'Сан-Паулу','São Paulo':'Сан-Паулу','Gremio':'Гремио','Grêmio':'Гремио',
+    'Los Angeles FC':'Лос-Анджелес','LAFC':'Лос-Анджелес','Atlanta United':'Атланта Юнайтед','Austin FC':'Остин','Portland Timbers':'Портленд Тимберс','Vancouver Whitecaps':'Ванкувер Уайткэпс','CF Montreal':'Монреаль','New York Red Bulls':'Нью-Йорк Ред Буллз','Philadelphia Union':'Филадельфия Юнион',
+    'Anaheim Ducks':'Анахайм Дакс','Buffalo Sabres':'Баффало Сейбрз','Calgary Flames':'Калгари Флэймз','Carolina Hurricanes':'Каролина Харрикейнз','Columbus Blue Jackets':'Коламбус Блю Джекетс','Detroit Red Wings':'Детройт Ред Уингз','Los Angeles Kings':'Лос-Анджелес Кингз','Minnesota Wild':'Миннесота Уайлд','Montreal Canadiens':'Монреаль Канадиенс','Nashville Predators':'Нэшвилл Предаторз','New Jersey Devils':'Нью-Джерси Девилз','New York Islanders':'Нью-Йорк Айлендерс','Ottawa Senators':'Оттава Сенаторз','Philadelphia Flyers':'Филадельфия Флайерз','San Jose Sharks':'Сан-Хосе Шаркс','St. Louis Blues':'Сент-Луис Блюз','Winnipeg Jets':'Виннипег Джетс','Seattle Kraken':'Сиэтл Кракен','Utah Hockey Club':'Юта','Utah Mammoth':'Юта Маммот'
   };
   function russianTeamName(name){
     if(!name)return name;
     if(TEAM_RU[name])return TEAM_RU[name];
-    const cleaned=name.replace(/\b(FC|CF|AFC|SC|AC|Club|Football Club)\b/gi,'').replace(/\s+/g,' ').trim();
+    const normalize=value=>value.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/&/g,'and').replace(/\\b(FC|CF|AFC|SC|AC|Club|Football Club)\\b/gi,'').replace(/[^a-z0-9]+/gi,' ').replace(/\\s+/g,' ').trim().toLowerCase();
+    const normalized=normalize(name);
+    const alias=Object.keys(TEAM_RU).find(key=>normalize(key)===normalized);
+    if(alias)return TEAM_RU[alias];
+    const cleaned=name.replace(/\\b(FC|CF|AFC|SC|AC|Club|Football Club)\\b/gi,'').replace(/\\s+/g,' ').trim();
     const translit={a:'а',b:'б',c:'к',d:'д',e:'е',f:'ф',g:'г',h:'х',i:'и',j:'дж',k:'к',l:'л',m:'м',n:'н',o:'о',p:'п',q:'к',r:'р',s:'с',t:'т',u:'у',v:'в',w:'у',x:'кс',y:'й',z:'з'};
     const known={united:'Юнайтед',city:'Сити',town:'Таун',rovers:'Роверс',wanderers:'Уондерерс',athletic:'Атлетик',sporting:'Спортинг',real:'Реал',racing:'Расинг',county:'Каунти',hotspur:'Хотспур',saints:'Сэйнтс',albion:'Альбион',bayern:'Бавария',borussia:'Боруссия',dynamo:'Динамо',dinamo:'Динамо',olympique:'Олимпик',olympiacos:'Олимпиакос',internacional:'Интернасьонал',atletico:'Атлетико',athletico:'Атлетико'};
-    return cleaned.split(/\s+/).map(word=>{
+    return cleaned.split(/\\s+/).map(word=>{
       if(!/[a-z]/i.test(word))return word;
       if(known[word.toLowerCase()])return known[word.toLowerCase()];
       return word.replace(/[a-z]/gi,ch=>translit[ch.toLowerCase()]||ch);
@@ -535,7 +548,7 @@
   $('search').addEventListener('input',e=>{state.search=e.target.value.trim();clearTimeout(searchTimer);searchTimer=setTimeout(()=>{if(state.view==='matches')render();else renderLeagueCatalog();},140);});
   $('search').addEventListener('blur',()=>{if(!state.search)stickyControls.classList.remove('search-expanded');});
   $('clear-search').addEventListener('click',()=>{$('search').value='';state.search='';render();$('search').focus();});
-  $('reset-filters').addEventListener('click',resetFilters);
+  ['reset-filters','reset-filters-inline'].forEach(id=>$(id).addEventListener('click',resetFilters));
   $('matches').addEventListener('click',ev=>{if(ev.target.id==='retry'){loadFixtures();return;}const card=ev.target.closest('[data-match-id]');if(card){const match=state.events.find(x=>x.id===card.dataset.matchId);if(match)openForecast(match);}});$('matches').addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('[data-match-id]')){ev.preventDefault();const match=state.events.find(x=>x.id===ev.target.dataset.matchId);if(match)openForecast(match);}});
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshLiveScores();});
   loadFixtures();
