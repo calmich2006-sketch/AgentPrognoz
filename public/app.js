@@ -258,15 +258,26 @@
     'Paris Saint-Germain':'Пари Сен-Жермен','Paris Saint Germain':'Пари Сен-Жермен','Marseille':'Марсель','Monaco':'Монако','Lyon':'Лион','Lille':'Лилль',
     'Ajax':'Аякс','PSV Eindhoven':'ПСВ','Feyenoord':'Фейеноорд','Benfica':'Бенфика','Porto':'Порту','Sporting CP':'Спортинг','Celtic':'Селтик','Rangers':'Рейнджерс',
     'Real Salt Lake':'Реал Солт-Лейк','Inter Miami CF':'Интер Майами','LA Galaxy':'Лос-Анджелес Гэлакси','New York City FC':'Нью-Йорк Сити','Seattle Sounders FC':'Сиэтл Саундерс',
-    'Florida Panthers':'Флорида Пантерз','Boston Bruins':'Бостон Брюинз','Toronto Maple Leafs':'Торонто Мейпл Лифс','New York Rangers':'Нью-Йорк Рейнджерс','Edmonton Oilers':'Эдмонтон Ойлерз','Colorado Avalanche':'Колорадо Эвеланш','Dallas Stars':'Даллас Старз','Vegas Golden Knights':'Вегас Голден Найтс','Tampa Bay Lightning':'Тампа-Бэй Лайтнинг','Chicago Blackhawks':'Чикаго Блэкхокс','Pittsburgh Penguins':'Питтсбург Пингвинз','Washington Capitals':'Вашингтон Кэпиталз'
+    'Florida Panthers':'Флорида Пантерз','Boston Bruins':'Бостон Брюинз','Toronto Maple Leafs':'Торонто Мейпл Лифс','New York Rangers':'Нью-Йорк Рейнджерс','Edmonton Oilers':'Эдмонтон Ойлерз','Colorado Avalanche':'Колорадо Эвеланш','Dallas Stars':'Даллас Старз','Vegas Golden Knights':'Вегас Голден Найтс','Tampa Bay Lightning':'Тампа-Бэй Лайтнинг','Chicago Blackhawks':'Чикаго Блэкхокс','Pittsburgh Penguins':'Питтсбург Пингвинз','Washington Capitals':'Вашингтон Кэпиталз',
+    'Manchester City':'Манчестер Сити','Manchester United':'Манчестер Юнайтед','Tottenham Hotspur':'Тоттенхэм','Newcastle United':'Ньюкасл','Aston Villa':'Астон Вилла','West Ham United':'Вест Хэм','Brighton & Hove Albion':'Брайтон','Nottingham Forest':'Ноттингем Форест','Wolverhampton Wanderers':'Вулверхэмптон','Leeds United':'Лидс','Burnley':'Бёрнли','Sunderland':'Сандерленд','Sheffield United':'Шеффилд Юнайтед','Sheffield Wednesday':'Шеффилд Уэнсдей','Leicester City':'Лестер','Everton':'Эвертон','Fulham':'Фулхэм','Brentford':'Брентфорд','Bournemouth':'Борнмут','Crystal Palace':'Кристал Пэлас',
+    'Real Madrid':'Реал Мадрид','Barcelona':'Барселона','Atletico Madrid':'Атлетико Мадрид','Atlético Madrid':'Атлетико Мадрид','Athletic Club':'Атлетик Бильбао','Real Sociedad':'Реал Сосьедад','Real Betis':'Бетис','Villarreal':'Вильярреал','Sevilla':'Севилья','Valencia':'Валенсия','Girona':'Жирона','Osasuna':'Осасуна','Getafe':'Хетафе','Celta Vigo':'Сельта','Mallorca':'Мальорка','Espanyol':'Эспаньол',
+    'Bayern Munich':'Бавария','Borussia Dortmund':'Боруссия Дортмунд','Bayer Leverkusen':'Байер','RB Leipzig':'РБ Лейпциг','Eintracht Frankfurt':'Айнтрахт','Borussia Monchengladbach':'Боруссия Мёнхенгладбах','VfB Stuttgart':'Штутгарт','Wolfsburg':'Вольфсбург','Werder Bremen':'Вердер','Schalke 04':'Шальке 04',
+    'Inter Milan':'Интер','Inter':'Интер','AC Milan':'Милан','Milan':'Милан','Juventus':'Ювентус','Napoli':'Наполи','Roma':'Рома','Lazio':'Лацио','Atalanta':'Аталанта','Fiorentina':'Фиорентина','Bologna':'Болонья','Torino':'Торино',
+    'Paris Saint-Germain':'Пари Сен-Жермен','Paris Saint Germain':'Пари Сен-Жермен','Marseille':'Марсель','Monaco':'Монако','Lyon':'Лион','Lille':'Лилль','Nice':'Ницца','Lens':'Ланс','Rennes':'Ренн',
+    'Ajax':'Аякс','PSV Eindhoven':'ПСВ','Feyenoord':'Фейеноорд','Benfica':'Бенфика','Porto':'Порту','Sporting CP':'Спортинг','Celtic':'Селтик','Rangers':'Рейнджерс',
+    'Arsenal':'Арсенал','Chelsea':'Челси','Liverpool':'Ливерпуль','Pittsburgh Penguins':'Питтсбург Пингвинз','Washington Capitals':'Вашингтон Кэпиталз'
   };
   function russianTeamName(name){
     if(!name)return name;
     if(TEAM_RU[name])return TEAM_RU[name];
-    const cleaned=name.replace(/\\b(FC|CF|AFC|SC|AC|Club|Football Club)\\b/gi,'').replace(/\\s+/g,' ').trim();
+    const cleaned=name.replace(/\b(FC|CF|AFC|SC|AC|Club|Football Club)\b/gi,'').replace(/\s+/g,' ').trim();
     const translit={a:'а',b:'б',c:'к',d:'д',e:'е',f:'ф',g:'г',h:'х',i:'и',j:'дж',k:'к',l:'л',m:'м',n:'н',o:'о',p:'п',q:'к',r:'р',s:'с',t:'т',u:'у',v:'в',w:'у',x:'кс',y:'й',z:'з'};
-    const words=cleaned.split(/\\s+/).map(word=>{if(!/[a-z]/i.test(word))return word;const known={united:'Юнайтед',city:'Сити',town:'Таун',rovers:'Роверс',wanderers:'Уондерерс',athletic:'Атлетик',sporting:'Спортинг',real:'Реал',racing:'Расинг',county:'Каунти',hotspur:'Хотспур',saints:'Сэйнтс',albion:'Альбион'};if(known[word.toLowerCase()])return known[word.toLowerCase()];return word.replace(/[a-z]/gi,ch=>translit[ch.toLowerCase()]||ch);});
-    return words.join(' ');
+    const known={united:'Юнайтед',city:'Сити',town:'Таун',rovers:'Роверс',wanderers:'Уондерерс',athletic:'Атлетик',sporting:'Спортинг',real:'Реал',racing:'Расинг',county:'Каунти',hotspur:'Хотспур',saints:'Сэйнтс',albion:'Альбион',bayern:'Бавария',borussia:'Боруссия',dynamo:'Динамо',dinamo:'Динамо',olympique:'Олимпик',olympiacos:'Олимпиакос',internacional:'Интернасьонал',atletico:'Атлетико',athletico:'Атлетико'};
+    return cleaned.split(/\s+/).map(word=>{
+      if(!/[a-z]/i.test(word))return word;
+      if(known[word.toLowerCase()])return known[word.toLowerCase()];
+      return word.replace(/[a-z]/gi,ch=>translit[ch.toLowerCase()]||ch);
+    }).join(' ');
   }
   function eventFrom(raw,league){
     const comp=raw.competitions?.[0],sides=comp?.competitors||[];
