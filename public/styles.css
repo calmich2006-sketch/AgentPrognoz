@@ -2475,3 +2475,30 @@ body{background:radial-gradient(ellipse at 50% -18%,rgba(210,181,138,.075),trans
 @media(max-width:900px){.catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.insight-strip{grid-template-columns:1fr;gap:18px}.day-group{grid-template-columns:1fr}}
 @media(max-width:600px){.app{width:calc(100% - 24px);padding-top:max(10px,env(safe-area-inset-top))}.page-intro{padding:30px 0 18px;align-items:flex-start;flex-direction:column}.page-intro h1{font-size:39px}.live-summary{align-self:stretch;min-width:0;grid-template-columns:8px auto 1fr}.summary-pulse{grid-row:1}.live-summary small{grid-column:3;grid-row:1}.live-summary b{grid-column:2;grid-row:1}.summary-arrow{right:14px;top:50%;transform:translateY(-50%)}.insight-strip{padding:18px 16px;border-radius:17px}.insight-metrics{gap:2px}.insight-metrics article{padding:9px 7px}.insight-metrics b{font-size:23px}.sticky-match-controls{margin:0 -4px;padding:9px 8px;border-radius:15px}.sport-tab{height:38px;font-size:12px}.catalog-grid,.saved-list{grid-template-columns:1fr}.league-card{min-height:68px}.day-group{grid-template-columns:1fr}.match-card{padding:0 12px}.match-card-bottom{align-items:flex-start;flex-direction:column;gap:6px}.saved-match-teams{font-size:13px}.bottom-nav{width:calc(100% - 20px)}.secondary-page{padding-top:26px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+
+/* MATCH ANALYTICS — ESPN detail feed */
+.live-analysis{margin:22px 0 4px;padding:20px;border:1px solid var(--border,rgba(255,255,255,.09));border-radius:18px;background:var(--surface-2,rgba(255,255,255,.025))}
+.live-analysis-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.live-analysis-heading>div{display:grid;gap:5px}
+.live-analysis-heading>div>b,.analysis-subsection> b{font-size:11px;letter-spacing:.11em}
+.live-analysis-heading small,.analysis-muted{font-size:12px;color:var(--muted,#92949b)}
+.analysis-source{font-size:10px;font-weight:800;letter-spacing:.12em;padding:6px 9px;border:1px solid var(--border,rgba(255,255,255,.1));border-radius:7px;color:var(--accent,#c8b58c)}
+.analysis-table{display:grid;gap:0;border:1px solid var(--border,rgba(255,255,255,.08));border-radius:12px;overflow:hidden}
+.analysis-table-head,.analysis-table-row{display:grid;grid-template-columns:minmax(100px,1.3fr) minmax(65px,1fr) minmax(65px,1fr);align-items:center;gap:10px;padding:11px 12px}
+.analysis-table-head{background:rgba(255,255,255,.035);font-size:9px;letter-spacing:.08em;color:var(--muted,#92949b)}
+.analysis-table-head b,.analysis-table-row b{text-align:right;overflow-wrap:anywhere}
+.analysis-table-head b{font-size:10px;color:var(--text,#f3f1ec)}
+.analysis-table-row{border-top:1px solid var(--border,rgba(255,255,255,.06));font-size:12px}
+.analysis-table-row>span{color:var(--muted,#a1a1a8)}
+.analysis-subsection{display:grid;gap:11px;margin-top:20px}
+.analysis-leaders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.analysis-leaders>div,.analysis-injuries>div,.analysis-odds>div{display:grid;gap:5px;padding:12px;border:1px solid var(--border,rgba(255,255,255,.08));border-radius:11px;min-width:0}
+.analysis-leaders small,.analysis-injuries span,.analysis-odds span{font-size:10px;color:var(--muted,#92949b)}
+.analysis-leaders b,.analysis-injuries b,.analysis-odds b{font-size:12px;overflow-wrap:anywhere}
+.analysis-leaders span{font-size:12px;color:var(--accent,#c8b58c)}
+.analysis-injuries,.analysis-odds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.analysis-loading,.analysis-empty{display:flex;align-items:center;gap:12px;padding:18px;border:1px solid var(--border,rgba(255,255,255,.08));border-radius:12px;color:var(--muted,#a1a1a8);font-size:12px}
+.analysis-empty{display:block;line-height:1.55}
+.analysis-loading .spinner{flex:0 0 18px}
+@media(max-width:520px){.live-analysis{padding:14px;margin-top:16px}.analysis-table-head,.analysis-table-row{grid-template-columns:minmax(85px,1.2fr) minmax(52px,1fr) minmax(52px,1fr);gap:6px;padding:10px 8px}.analysis-table-row{font-size:11px}.analysis-table-head{font-size:8px}.analysis-leaders,.analysis-injuries,.analysis-odds{grid-template-columns:1fr}}
