@@ -391,3 +391,31 @@ body[data-theme=light] .view-switch.active{
  .matchup{grid-template-columns:minmax(0,1fr) 48px minmax(0,1fr);gap:4px}
  .match-score{font-size:19px}
 }
+
+/* Clear, prominent two-level navigation */
+.view-switcher{display:grid;grid-template-columns:1fr 1fr;gap:5px;width:100%;margin:0 0 9px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.view-switch{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:10px 14px;border-radius:10px;color:var(--muted);font-size:14px;font-weight:750;transition:background .18s,color .18s}
+.view-switch svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.view-switch.active{background:var(--panel3);color:var(--text);box-shadow:inset 0 0 0 1px var(--line2)}
+.sticky-match-controls>.sport-tabs{display:flex;width:100%;max-width:none;gap:6px;padding:4px}
+.sticky-match-controls>.sport-tabs .sport-tab{flex:1;min-width:0;min-height:47px;padding:12px 18px;font-size:14px;font-weight:750}
+.match-card .match-team img,.match-card .team-logo-placeholder{width:44px;height:44px;flex:0 0 44px;object-fit:contain}
+.match-card .match-team{gap:11px}
+.match-card .match-team b{font-size:15px;line-height:1.22;font-weight:750;letter-spacing:-.025em}
+.match-card .matchup{grid-template-columns:minmax(0,1fr) 68px minmax(0,1fr);gap:10px}
+.league-card .league-emblem{width:36px;height:36px;display:grid;place-items:center;font-size:22px}
+.league-card .league-emblem.country-flag{width:38px;height:28px}
+.league-card-copy b{font-size:14px}
+.league-label{font-size:13px;font-weight:750}
+@media(max-width:600px){
+ .view-switcher{margin-bottom:8px}
+ .view-switch{min-height:43px;font-size:13px}
+ .sticky-match-controls>.sport-tabs .sport-tab{min-height:45px;padding:10px 8px;font-size:13px}
+ .match-card .match-team img,.match-card .team-logo-placeholder{width:36px;height:36px;flex-basis:36px}
+ .match-card .match-team{gap:7px}
+ .match-card .match-team b{font-size:13px;line-height:1.18}
+ .match-card .matchup{grid-template-columns:minmax(0,1fr) 48px minmax(0,1fr);gap:4px}
+ .match-card .match-score{font-size:19px}
+ .league-card .league-emblem{width:33px;height:33px;font-size:20px}
+ .league-card .league-emblem.country-flag{width:34px;height:25px}
+}
