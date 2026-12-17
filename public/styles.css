@@ -351,3 +351,27 @@ body[data-theme=light] .view-switch.active{
   .reset-filters-inline svg{width:17px;height:17px}
   .search-wrap{padding:0 8px}
 }
+
+.sport-live-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sport-live-row .sport-tabs{flex:0 1 auto}
+.sport-live-row .live-summary{flex:0 0 auto;min-width:132px;min-height:48px;padding:9px 13px;grid-template-columns:8px auto;column-gap:9px;border-radius:13px}
+.sport-live-row .live-summary b{font-size:21px}
+.sport-live-row .live-summary small{font-size:8px;white-space:nowrap}
+.insight-strip{position:relative;isolation:isolate;overflow:hidden;min-height:126px}
+.insight-strip::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 82% 50%,rgba(180,190,205,.08),transparent 52%)}
+.insight-brand-logo{position:absolute;z-index:-1;right:82px;top:50%;transform:translateY(-50%);width:190px;height:190px;max-width:none;opacity:.13;border:0;border-radius:0;object-fit:contain;filter:grayscale(1);pointer-events:none}
+.insight-copy{position:relative;z-index:1}.insight-title-row{margin-top:7px}.insight-title-copy{position:relative;z-index:2}
+.insight-copy h2{font-size:29px;line-height:1.05;letter-spacing:-.055em;font-weight:800}
+.insight-copy h2 em{color:var(--text);opacity:.72}.insight-brand-name{font-size:9px}.insight-metrics{position:relative;z-index:2}
+@media(max-width:600px){
+ .sport-live-row{gap:7px}.sport-live-row .sport-tabs{gap:2px;padding:3px}
+ .sport-live-row .sport-tab{padding:9px 10px;font-size:11px;white-space:nowrap}
+ .sport-live-row .live-summary{min-width:112px;min-height:43px;padding:8px 10px;grid-template-columns:7px auto;column-gap:7px}
+ .sport-live-row .live-summary b{font-size:19px}.sport-live-row .live-summary small{font-size:7px;letter-spacing:.07em}
+ .insight-strip{min-height:116px;padding:15px 14px}.insight-brand-logo{right:50px;width:160px;height:160px;opacity:.12}
+ .insight-copy h2{font-size:26px}.insight-metrics{gap:10px}.insight-metrics article{min-width:30px}.insight-metrics b{font-size:17px}
+}
+@media(max-width:370px){
+ .sport-live-row .sport-tab{padding:8px 7px;font-size:10px}.sport-live-row .live-summary{min-width:100px;padding:7px 8px}
+ .sport-live-row .live-summary small{font-size:6px}.insight-brand-logo{right:36px;width:140px;height:140px}.insight-copy h2{font-size:23px}
+}
