@@ -425,6 +425,24 @@
       return'<section class="day-group"><h3 class="day-title">'+esc(heading)+'</h3>'+html+'</section>';
     }).join('');
   }
+  // Keep the calendar and filter rail pinned to the same viewport position
+  // when a date/status change replaces a match list of a different height.
+  let viewportRestoreFrame=0;
+  function renderPreservingViewport(){
+    const anchor=$('.sticky-match-controls');
+    const before=anchor?.getBoundingClientRect().top??0;
+    const previousY=window.scrollY;
+    render();
+    cancelAnimationFrame(viewportRestoreFrame);
+    viewportRestoreFrame=requestAnimationFrame(()=>{
+      if(!anchor?.isConnected)return;
+      const after=anchor.getBoundingClientRect().top;
+      const delta=after-before;
+      if(Math.abs(delta)>1){
+        window.scrollTo({top:Math.max(0,previousY+delta),left:0,behavior:'auto'});
+      }
+    });
+  }
   async function refreshLiveScores(){
     if(document.visibilityState==='hidden'||state.loading||state.liveRefreshing)return;
     state.liveRefreshing=true;
@@ -440,7 +458,7 @@
     const merged=new Map(state.events.map(e=>[e.id,e]));
     for(const[id,e]of updates)merged.set(id,{...merged.get(id),...e});
     state.events=Array.from(merged.values()).sort((a,b)=>new Date(a.date)-new Date(b.date));
-    state.liveUpdated=new Date();$('updated-at').textContent='ОБНОВЛЕНИЕ СЧЁТА · '+state.liveUpdated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});state.liveRefreshing=false;render();
+    state.liveUpdated=new Date();$('updated-at').textContent='ОБНОВЛЕНИЕ СЧЁТА · '+state.liveUpdated.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'});state.liveRefreshing=false;renderPreservingViewport();
   }
   function resetFilters(){state.country='all';state.league='all';state.search='';$('search').value='';populateFilters();render();$('filter-details').open=false;}
   function renderTelegramProfile(){
@@ -492,10 +510,10 @@
   $('back-to-leagues').addEventListener('click',()=>{state.view='leagues';state.league='all';state.country='all';state.status='all';state.search='';$('search').value='';$('filter-details').open=false;populateFilters();render();window.scrollTo({top:0,behavior:'smooth'});});
   $('search-expand').addEventListener('click',()=>{stickyControls.classList.add('search-expanded');$('search').focus();});
   $('sort-order').addEventListener('change',e=>{state.sort=e.target.value;render();});
-  $('live-count').closest('.live-summary').addEventListener('click',()=>{state.status=state.status==='live'?'all':'live';if(state.status==='live')state.date='all';render();});
-  document.querySelectorAll('.sport-tab').forEach(b=>b.addEventListener('click',()=>{state.sport=b.dataset.sport;state.country='all';state.league='all';populateFilters();render();}));
-  document.querySelectorAll('.status-tab').forEach(b=>b.addEventListener('click',()=>{const next=b.dataset.status;state.status=(next==='live'&&state.status==='live')?'all':next;if(state.status==='live')state.date='all';render();}));
-  $('date-strip').addEventListener('click',e=>{const b=e.target.closest('[data-date]');if(!b)return;state.date=b.dataset.date;render();});
+  $('live-count').closest('.live-summary').addEventListener('click',()=>{state.status=state.status==='live'?'all':'live';if(state.status==='live')state.date='all';renderPreservingViewport();});
+  document.querySelectorAll('.sport-tab').forEach(b=>b.addEventListener('click',()=>{state.sport=b.dataset.sport;state.country='all';state.league='all';populateFilters();renderPreservingViewport();}));
+  document.querySelectorAll('.status-tab').forEach(b=>b.addEventListener('click',()=>{const next=b.dataset.status;state.status=(next==='live'&&state.status==='live')?'all':next;if(state.status==='live')state.date='all';renderPreservingViewport();}));
+  $('date-strip').addEventListener('click',e=>{const b=e.target.closest('[data-date]');if(!b)return;state.date=b.dataset.date;renderPreservingViewport();});
   $('country-filter').addEventListener('change',e=>{state.country=e.target.value;state.league='all';populateFilters();render();});
   $('league-filter').addEventListener('change',e=>{state.league=e.target.value;render();});
   let searchTimer=null;
