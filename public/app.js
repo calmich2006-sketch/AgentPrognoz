@@ -425,16 +425,17 @@
     return'<div class="team">'+(t.logo?'<img src="'+esc(t.logo)+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">':'<span style="width:18px;flex:0 0 18px"></span>')+'<span class="team-name">'+esc(t.name)+'</span>'+(show?'<span class="team-score">'+esc(score??'—')+'</span>':'')+'</div>';
   }
   function card(e){
-    const time=new Date(e.date).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+    const date=new Date(e.date);
+    const time=date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',hour12:false});
+    const upcoming=!e.live&&!e.completed;
     const has=e.live||e.completed||e.home.score!=null||e.away.score!=null;
-    const label=e.live?'В ЭФИРЕ':e.completed?(e.detail||'Завершён'):e.detail&&e.detail!=='Scheduled'?e.detail:'Матч скоро начнётся';
     const period=e.kind==='hockey'?(e.period?e.period+'-й период':''):'';
     const clock=e.live?(e.displayClock||e.detail||'Идёт матч'):'';
     const team=(t,side)=>'<div class="match-team match-team-'+side+'">'+(t.logo?'<img src="'+esc(t.logo)+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">':'<span class="team-logo-placeholder">'+esc((t.name||'?').slice(0,1))+'</span>')+'<b>'+esc(t.name)+'</b></div>';
-    const score=has?'<strong class="match-score">'+esc(e.home.score??'—')+'<i>:</i>'+esc(e.away.score??'—')+'</strong>':'<strong class="match-score upcoming-score">VS</strong>';
-    return '<article class="match-card '+(e.live?'is-live':'')+'" data-match-id="'+esc(e.id)+'" tabindex="0" role="button" aria-label="Открыть прогноз: '+esc(e.home.name)+' — '+esc(e.away.name)+'">'+
-      '<div class="match-card-top"><span class="match-time"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'+time+'</span>'+
-      '<span class="match-state '+(e.live?'live':'')+'"><i></i><b>'+(e.live?'LIVE':esc(label))+'</b>'+(e.live?'<small>'+esc(clock)+(period?' · '+esc(period):'')+'</small>':'')+'</span></div>'+
+    const score=upcoming?'<strong class="match-score upcoming-score">'+time+'</strong>':has?'<strong class="match-score">'+esc(e.home.score??'—')+'<i>:</i>'+esc(e.away.score??'—')+'</strong>':'<strong class="match-score upcoming-score">—</strong>';
+    const stateMarkup=e.live?'<span class="match-state live"><i></i><b>LIVE</b><small>'+esc(clock)+(period?' · '+esc(period):'')+'</small></span>':e.completed?'<span class="match-state"><b>ЗАВЕРШЁН</b></span>':'';
+    return '<article class="match-card '+(e.live?'is-live':'')+(upcoming?' is-upcoming':'')+'" data-match-id="'+esc(e.id)+'" tabindex="0" role="button" aria-label="Открыть прогноз: '+esc(e.home.name)+' — '+esc(e.away.name)+'">'+
+      '<div class="match-card-top"><span class="match-time"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'+time+'</span>'+stateMarkup+'</div>'+
       '<div class="matchup">'+team(e.home,'home')+'<div class="match-center">'+score+'</div>'+team(e.away,'away')+'</div>'+
       '<div class="match-card-bottom"><span>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+' <i>·</i> '+esc(e.league)+'</span><b>ПРОГНОЗ И АНАЛИЗ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></b></div>'+
       '</article>';
