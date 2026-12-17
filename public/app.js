@@ -404,7 +404,7 @@
     document.querySelectorAll('.sport-tab').forEach(b=>b.classList.toggle('active',b.dataset.sport===state.sport));
     document.querySelectorAll('.status-tab').forEach(b=>b.classList.toggle('active',b.dataset.status===state.status));
     const activeFilters=state.country!=='all'||state.league!=='all';$('filter-details').classList.toggle('has-filter',activeFilters);$('filter-count').textContent=activeFilters?'· '+(Number(state.country!=='all')+Number(state.league!=='all')):'';$('filter-count').hidden=!activeFilters;
-    $('live-count').textContent=state.events.filter(e=>e.live).length;
+    $('live-count').textContent=state.events.filter(e=>e.live).length;$('live-summary-label').textContent=state.status==='live'?'ПОКАЗАТЬ ВСЕ':'ПОКАЗАТЬ LIVE';$('live-count').closest('.live-summary').classList.toggle('is-active',state.status==='live');$('live-count').closest('.live-summary').setAttribute('aria-label',state.status==='live'?'Показать все матчи':'Показать матчи в прямом эфире');
     $('dashboard-live').textContent=state.events.filter(e=>e.live).length;
     $('total-count').textContent=state.events.length;
     $('saved-count').textContent=state.saved.length;
