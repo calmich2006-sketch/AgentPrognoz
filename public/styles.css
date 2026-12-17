@@ -419,3 +419,30 @@ body[data-theme=light] .view-switch.active{
  .league-card .league-emblem{width:33px;height:33px;font-size:20px}
  .league-card .league-emblem.country-flag{width:34px;height:25px}
 }
+
+/* Compact sport selector, integrated LIVE filter and collapsible match controls */
+.controls-collapse-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:28px;margin:0 2px 7px}
+.controls-caption{font-size:8px;font-weight:800;letter-spacing:.14em;color:var(--subtle)}
+.controls-collapse{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--muted);font-size:10px;font-weight:700}
+.controls-collapse svg{width:13px;height:13px;transition:transform .2s}
+.sticky-match-controls.is-collapsed{padding-bottom:7px}
+.sticky-match-controls.is-collapsed .view-switcher,
+.sticky-match-controls.is-collapsed .sport-live-row,
+.sticky-match-controls.is-collapsed .match-tools-panel{display:none!important}
+.sticky-match-controls.is-collapsed .controls-collapse-row{margin:0;min-height:30px}
+.sticky-match-controls.is-collapsed .controls-collapse svg{transform:rotate(180deg)}
+.sport-live-row{display:flex;align-items:center;gap:8px;width:100%}
+.sticky-match-controls .sport-tabs{flex:1;min-width:0;width:auto;max-width:none;gap:3px;padding:3px}
+.sticky-match-controls .sport-tabs .sport-tab{flex:1;min-width:0;min-height:36px;padding:7px 8px;font-size:12px}
+.sport-live-tab{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:78px;min-height:42px;padding:0 13px;border:1px solid rgba(255,69,58,.28);border-radius:11px;background:var(--panel);color:var(--muted);font-size:12px;font-weight:800;letter-spacing:.04em}
+.sport-live-tab i{width:7px;height:7px;border-radius:50%;background:var(--live);box-shadow:0 0 0 3px var(--live-soft)}
+.sport-live-tab.active{background:var(--live-soft);border-color:rgba(255,69,58,.55);color:var(--text)}
+@media(max-width:600px){
+ .controls-collapse-row{min-height:25px;margin-bottom:6px}
+ .controls-caption{font-size:7px}
+ .controls-collapse{font-size:9px;padding:4px 7px}
+ .sport-live-row{gap:6px}
+ .sticky-match-controls .sport-tabs{gap:2px;padding:3px}
+ .sticky-match-controls .sport-tabs .sport-tab{min-height:35px;padding:7px 5px;font-size:11px}
+ .sport-live-tab{min-width:70px;min-height:39px;padding:0 10px;font-size:11px}
+}
