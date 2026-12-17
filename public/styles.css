@@ -440,7 +440,10 @@ body[data-theme=light] .view-switch.active{
 @media(max-width:600px){
  .controls-collapse-row{min-height:25px;margin-bottom:6px}
  .controls-caption{font-size:7px}
- .controls-collapse{font-size:9px;padding:4px 7px}
+ .controls-collapse{font-size:12px;padding:0 15px;min-height:48px;min-width:160px;border-radius:13px;gap:10px;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.16)}
+ .controls-collapse svg{width:18px;height:18px;stroke-width:2.2}
+ .controls-collapse:active{transform:scale(.97)}
+ .controls-collapse-row{min-height:52px;margin:0 2px 8px}
  .sport-live-row{gap:6px}
  .sticky-match-controls .sport-tabs{gap:2px;padding:3px}
  .sticky-match-controls .sport-tabs .sport-tab{min-height:35px;padding:7px 5px;font-size:11px}
