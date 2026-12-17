@@ -263,7 +263,10 @@
   function russianTeamName(name){
     if(!name)return name;
     if(TEAM_RU[name])return TEAM_RU[name];
-    return name.replace(/\\b(FC|CF|AFC|SC|AC|Club|Football Club)\\b/gi,'').replace(/\\s+/g,' ').trim();
+    const cleaned=name.replace(/\\b(FC|CF|AFC|SC|AC|Club|Football Club)\\b/gi,'').replace(/\\s+/g,' ').trim();
+    const translit={a:'а',b:'б',c:'к',d:'д',e:'е',f:'ф',g:'г',h:'х',i:'и',j:'дж',k:'к',l:'л',m:'м',n:'н',o:'о',p:'п',q:'к',r:'р',s:'с',t:'т',u:'у',v:'в',w:'у',x:'кс',y:'й',z:'з'};
+    const words=cleaned.split(/\\s+/).map(word=>{if(!/[a-z]/i.test(word))return word;const known={united:'Юнайтед',city:'Сити',town:'Таун',rovers:'Роверс',wanderers:'Уондерерс',athletic:'Атлетик',sporting:'Спортинг',real:'Реал',racing:'Расинг',county:'Каунти',hotspur:'Хотспур',saints:'Сэйнтс',albion:'Альбион'};if(known[word.toLowerCase()])return known[word.toLowerCase()];return word.replace(/[a-z]/gi,ch=>translit[ch.toLowerCase()]||ch);});
+    return words.join(' ');
   }
   function eventFrom(raw,league){
     const comp=raw.competitions?.[0],sides=comp?.competitors||[];
@@ -380,8 +383,9 @@
       '</article>';
   }
   function countryFlag(l){
-    const flags={ENG:'🇬🇧',ESP:'🇪🇸',GER:'🇩🇪',ITA:'🇮🇹',FRA:'🇫🇷',NED:'🇳🇱',POR:'🇵🇹',BEL:'🇧🇪',TUR:'🇹🇷',SCO:'🇬🇧',RUS:'🇷🇺',USA:'🇺🇸',MEX:'🇲🇽',BRA:'🇧🇷',ARG:'🇦🇷',KSA:'🇸🇦',UEFA:'🇪🇺',NHL:'🇺🇸🇨🇦'};
-    return flags[l.flag]||'🏳️';
+    const flags={ENG:'gb',ESP:'es',GER:'de',ITA:'it',FRA:'fr',NED:'nl',POR:'pt',BEL:'be',TUR:'tr',SCO:'gb',RUS:'ru',USA:'us',MEX:'mx',BRA:'br',ARG:'ar',KSA:'sa',UEFA:'eu'};
+    if(l.flag==='NHL')return '<span class="flag-pair"><img src="https://flagcdn.com/w40/us.png" alt="США" loading="lazy"><img src="https://flagcdn.com/w40/ca.png" alt="Канада" loading="lazy"></span>';
+    const code=flags[l.flag];return code?'<img src="https://flagcdn.com/w40/'+code+'.png" alt="'+esc(l.country)+'" loading="lazy">':'<span>—</span>';
   }
   function renderLeagueCatalog(){
     const available=LEAGUES.filter(l=>state.sport==='all'||l.kind===state.sport).filter(l=>state.country==='all'||l.country===state.country);
@@ -421,7 +425,7 @@
     $('matches').innerHTML=Array.from(groups.entries()).map(([day,items])=>{
       const d=dateFromKey(day),byLeague=new Map();items.forEach(e=>{if(!byLeague.has(e.league))byLeague.set(e.league,[]);byLeague.get(e.league).push(e);});
       const heading=day===days[0]?'Сегодня':fullDay(d);
-      const html=Array.from(byLeague.entries()).map(([name,list])=>'<div class="league-label"><span class="flag">'+esc(list[0].flag)+'</span>'+esc(list[0].country)+' · '+esc(name)+'<small>'+list.length+' матча</small></div>'+list.map(card).join('')).join('');
+      const html=Array.from(byLeague.entries()).map(([name,list])=>'<div class="league-label"><img class="flag-img" src="https://flagcdn.com/w40/'+({ENG:'gb',ESP:'es',GER:'de',ITA:'it',FRA:'fr',NED:'nl',POR:'pt',BEL:'be',TUR:'tr',SCO:'gb',RUS:'ru',USA:'us',MEX:'mx',BRA:'br',ARG:'ar',KSA:'sa',UEFA:'eu',NHL:'us'}[list[0].flag]||'un')+'.png" alt="" loading="lazy">'+esc(list[0].country)+' · '+esc(name)+'<small>'+list.length+' матча</small></div>'+list.map(card).join('')).join('');
       return'<section class="day-group"><h3 class="day-title">'+esc(heading)+'</h3>'+html+'</section>';
     }).join('');
   }
@@ -507,7 +511,7 @@
   updateStickyDensity();
   $('refresh').addEventListener('click',loadFixtures);
   $('league-catalog').addEventListener('click',e=>{const b=e.target.closest('[data-league]');if(!b)return;state.league=b.dataset.league;state.country=b.dataset.country;state.sport=b.dataset.kind;populateFilters();state.view='matches';render();window.scrollTo({top:0,behavior:'smooth'});});
-  $('view-switcher').addEventListener('click',e=>{const button=e.target.closest('[data-view]');if(!button||button.dataset.view===state.view)return;state.view=button.dataset.view;if(state.view==='matches'){state.league='all';state.country='all';}else{state.league='all';}populateFilters();$('filter-details').open=false;render();window.scrollTo({top:0,behavior:'smooth'});});
+  $('view-switcher').addEventListener('click',e=>{const button=e.target.closest('[data-view]');if(!button||button.dataset.view===state.view)return;state.view=button.dataset.view;state.country='all';state.league='all';state.search='';$('search').value='';state.status='all';populateFilters();$('filter-details').open=false;render();window.scrollTo({top:0,behavior:'smooth'});});
   $('search-expand').addEventListener('click',()=>{stickyControls.classList.add('search-expanded');$('search').focus();});
   $('sort-order').addEventListener('change',e=>{state.sort=e.target.value;render();});
   $('live-count').closest('.live-summary').addEventListener('click',()=>{state.status=state.status==='live'?'all':'live';if(state.status==='live')state.date='all';renderPreservingViewport();});
