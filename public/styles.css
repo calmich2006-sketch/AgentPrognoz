@@ -591,3 +591,23 @@ body[data-theme=light] .view-switch.active{
  .controls-quick-tools .sort-toggle{width:36px!important}
  .controls-collapse{width:40px!important;min-width:40px!important}
 }
+
+/* Collapsed mode keeps the complete quick-actions row visible */
+.sticky-match-controls.is-collapsed .match-tools-panel{
+ display:block!important;
+}
+.sticky-match-controls.is-collapsed .match-tools-panel .date-section{
+ display:none!important;
+}
+.sticky-match-controls.is-collapsed .controls-collapse-row{
+ display:flex!important;
+}
+.sticky-match-controls.is-collapsed .controls-quick-tools{
+ display:flex!important;
+}
+.sticky-match-controls.is-collapsed .controls-quick-tools .tools-row{
+ display:flex!important;
+}
+.sticky-match-controls.is-collapsed .controls-collapse{
+ display:grid!important;
+}
