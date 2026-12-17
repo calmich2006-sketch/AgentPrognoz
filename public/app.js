@@ -303,6 +303,7 @@
     'Vegas Golden Knights':'Вегас Голден Найтс','New York Islanders':'Нью-Йорк Айлендерс','New Jersey Devils':'Нью-Джерси Девилз','Carolina Hurricanes':'Каролина Харрикейнз',
     'Seattle Kraken':'Сиэтл Кракен','Utah Mammoth':'Юта Маммот','Utah Hockey Club':'Юта'
   });
+  Object.assign(TEAM_RU,{"Carolina Hurricanes":"Каролина Харрикейнз","St. Louis Blues":"Сент-Луис Блюз","Los Angeles Kings":"Лос-Анджелес Кингз","Seattle Kraken":"Сиэтл Кракен","New Jersey Devils":"Нью-Джерси Девилз","New York Islanders":"Нью-Йорк Айлендерс","New York Rangers":"Нью-Йорк Рейнджерс","Pittsburgh Penguins":"Питтсбург Пингвинз","Vegas Golden Knights":"Вегас Голден Найтс","Tampa Bay Lightning":"Тампа-Бэй Лайтнинг","Boston Bruins":"Бостон Брюинз","Toronto Maple Leafs":"Торонто Мейпл Лифс","Montreal Canadiens":"Монреаль Канадиенс","Ottawa Senators":"Оттава Сенаторз","Buffalo Sabres":"Баффало Сейбрз","Detroit Red Wings":"Детройт Ред Уингз","Chicago Blackhawks":"Чикаго Блэкхокс","Colorado Avalanche":"Колорадо Эвеланш","Dallas Stars":"Даллас Старз","Edmonton Oilers":"Эдмонтон Ойлерз","Vancouver Canucks":"Ванкувер Кэнакс","Calgary Flames":"Калгари Флэймз","Florida Panthers":"Флорида Пантерз","Washington Capitals":"Вашингтон Кэпиталз","Philadelphia Flyers":"Филадельфия Флайерз","Minnesota Wild":"Миннесота Уайлд","Anaheim Ducks":"Анахайм Дакс","Nashville Predators":"Нэшвилл Предаторз","Winnipeg Jets":"Виннипег Джетс","Columbus Blue Jackets":"Коламбус Блю Джекетс","Utah Mammoth":"Юта Маммот","Braga":"Брага","Sporting CP":"Спортинг","Sporting Lisbon":"Спортинг","Atletico Madrid":"Атлетико Мадрид","Atlético Madrid":"Атлетико Мадрид","Athletic Club":"Атлетик Бильбао","Paris Saint-Germain":"Пари Сен-Жермен","Wolverhampton Wanderers":"Вулверхэмптон","Sheffield Wednesday":"Шеффилд Уэнсдей","Huddersfield Town":"Хаддерсфилд Таун","Barnsley":"Барнсли","Luton Town":"Лутон Таун","Sheffield United":"Шеффилд Юнайтед","Leeds United":"Лидс Юнайтед","Sunderland":"Сандерленд","Burnley":"Бёрнли","West Bromwich Albion":"Вест Бромвич Альбион","Queens Park Rangers":"Куинз Парк Рейнджерс","Stoke City":"Сток Сити","Blackburn Rovers":"Блэкберн Роверс","Bristol City":"Бристоль Сити","Coventry City":"Ковентри Сити","Norwich City":"Норвич Сити","Middlesbrough":"Мидлсбро","Millwall":"Миллуолл","Preston North End":"Престон Норт Энд","Portsmouth":"Портсмут","Derby County":"Дерби Каунти"});
   function russianTeamName(name){
     if(!name)return name;
     if(TEAM_RU[name])return TEAM_RU[name];
@@ -435,7 +436,7 @@
     const score=upcoming?'<strong class="match-score upcoming-score">'+time+'</strong>':has?'<strong class="match-score">'+esc(e.home.score??'—')+'<i>:</i>'+esc(e.away.score??'—')+'</strong>':'<strong class="match-score upcoming-score">—</strong>';
     const stateMarkup=e.live?'<span class="match-state live"><i></i><b>LIVE</b><small>'+esc(clock)+(period?' · '+esc(period):'')+'</small></span>':e.completed?'<span class="match-state"><b>ЗАВЕРШЁН</b></span>':'';
     return '<article class="match-card '+(e.live?'is-live':'')+(upcoming?' is-upcoming':'')+'" data-match-id="'+esc(e.id)+'" tabindex="0" role="button" aria-label="Открыть прогноз: '+esc(e.home.name)+' — '+esc(e.away.name)+'">'+
-      '<div class="match-card-top"><span class="match-time"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'+time+'</span>'+stateMarkup+'</div>'+
+       (stateMarkup?'<div class="match-card-top">'+stateMarkup+'</div>':'')+
       '<div class="matchup">'+team(e.home,'home')+'<div class="match-center">'+score+'</div>'+team(e.away,'away')+'</div>'+
       '<div class="match-card-bottom"><span>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+' <i>·</i> '+esc(e.league)+'</span><b>ПРОГНОЗ И АНАЛИЗ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></b></div>'+
       '</article>';
@@ -559,9 +560,8 @@
     }else{photo.hidden=true;$('profile-initials').hidden=false;}
   }
   function showPage(page){
-    $('schedule-page').hidden=page!=='schedule';
-    $('forecasts-page').hidden=page!=='forecasts';
-    $('profile-page').hidden=page!=='profile';
+    const pages={schedule:$('schedule-page'),forecasts:$('forecasts-page'),profile:$('profile-page')};
+    Object.entries(pages).forEach(([key,node])=>{if(key===page){node.hidden=false;node.classList.remove('page-enter');void node.offsetWidth;node.classList.add('page-enter');}else node.hidden=true;});
     document.querySelectorAll('.bottom-nav-item').forEach(button=>{
       const active=button.dataset.page===page;
       button.classList.toggle('active',active);
@@ -581,7 +581,7 @@
   $('clear-saved').addEventListener('click',()=>{if(!state.saved.length)return;state.saved=[];persistSaved();renderSaved();});
   const stickyControls=document.querySelector('.sticky-match-controls');
   const collapseButton=$('controls-collapse');
-  collapseButton?.addEventListener('click',()=>{const collapsed=stickyControls.classList.toggle('is-collapsed');collapseButton.setAttribute('aria-expanded',String(!collapsed));collapseButton.setAttribute('aria-label',collapsed?'Развернуть панель':'Свернуть панель');collapseButton.title=collapsed?'Развернуть панель':'Свернуть панель';});
+  collapseButton?.addEventListener('click',()=>{const collapsed=stickyControls.classList.toggle('is-collapsed');collapseButton.setAttribute('aria-expanded',String(!collapsed));collapseButton.setAttribute('aria-label',collapsed?'Развернуть панель':'Свернуть панель');collapseButton.title=collapsed?'Развернуть панель':'Свернуть панель';stickyControls.classList.add('panel-motion');});
   const updateStickyDensity=()=>{
     if(!stickyControls)return;
     const compact=window.scrollY>150;
