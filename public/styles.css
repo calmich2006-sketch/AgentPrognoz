@@ -696,3 +696,63 @@ body[data-theme=light] .view-switch.active{
  .page-intro .utility-actions{gap:7px}
  .page-intro .utility-actions .icon-button{width:36px;height:36px}
 }
+
+/* Refined motion system: animate state changes without layout thrashing */
+:root{--motion-fast:160ms;--motion-med:260ms;--motion-slow:380ms;--ease-smooth:cubic-bezier(.22,.75,.22,1)}
+button,.match-card,.league-card,.date-chip,.sport-tab,.view-switch,.bottom-nav-item,.filter-panel,.insight-strip,.profile-card,.balance-card{
+ transition:background-color var(--motion-med) var(--ease-smooth),border-color var(--motion-med) var(--ease-smooth),color var(--motion-med) var(--ease-smooth),box-shadow var(--motion-med) var(--ease-smooth),transform var(--motion-med) var(--ease-smooth),opacity var(--motion-med) var(--ease-smooth);
+}
+.sticky-match-controls .view-switcher,.sticky-match-controls .sport-live-row,.sticky-match-controls .match-tools-panel .date-section{
+ transition:max-height var(--motion-slow) var(--ease-smooth),opacity var(--motion-med) var(--ease-smooth),transform var(--motion-slow) var(--ease-smooth),margin var(--motion-slow) var(--ease-smooth),padding var(--motion-slow) var(--ease-smooth);
+ overflow:hidden;
+}
+.sticky-match-controls .view-switcher{max-height:70px}
+.sticky-match-controls .sport-live-row{max-height:68px}
+.sticky-match-controls .match-tools-panel .date-section{max-height:150px;opacity:1;transform:translateY(0)}
+.sticky-match-controls.is-collapsed .view-switcher,
+.sticky-match-controls.is-collapsed .sport-live-row{
+ max-height:0;opacity:0;transform:translateY(-8px);margin:0!important;padding-top:0!important;padding-bottom:0!important;border:0!important
+}
+.sticky-match-controls.is-collapsed .match-tools-panel .date-section{
+ max-height:0;opacity:0;transform:translateY(-8px);margin:0!important;padding-top:0!important;padding-bottom:0!important
+}
+.sticky-match-controls.is-collapsed{padding-top:5px!important;padding-bottom:7px!important}
+.sticky-match-controls .controls-collapse svg{transition:transform var(--motion-med) var(--ease-smooth)}
+.sticky-match-controls.is-collapsed .controls-collapse svg{transform:rotate(180deg)}
+.sticky-match-controls .controls-collapse-row{transition:padding var(--motion-med) var(--ease-smooth)}
+.sport-tab,.view-switch,.date-chip{position:relative;isolation:isolate}
+.sport-tab.active,.view-switch.active,.date-chip.active{animation:selection-settle .28s var(--ease-smooth)}
+@keyframes selection-settle{0%{transform:scale(.97)}65%{transform:scale(1.015)}100%{transform:scale(1)}}
+.matches .match-card{animation:card-arrive .32s var(--ease-smooth) both}
+.matches .match-card:nth-child(2n){animation-delay:25ms}
+.matches .league-label,.matches .day-title{animation:card-arrive .28s var(--ease-smooth) both}
+@keyframes card-arrive{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+.league-catalog{animation:catalog-arrive .28s var(--ease-smooth) both}
+@keyframes catalog-arrive{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.page-enter{animation:page-enter .28s var(--ease-smooth) both}
+@keyframes page-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.filter-panel{transform-origin:top right;animation:filter-open .18s var(--ease-smooth) both}
+@keyframes filter-open{from{opacity:0;transform:translateY(-5px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+.insight-brand-logo{width:72px;height:72px;transform:translateY(5px);object-fit:contain;background:transparent;border:0;border-radius:0;box-shadow:none}
+.insight-strip{padding-top:19px;padding-bottom:14px}
+.insight-title-copy{padding-top:3px}
+.match-card-top{min-height:0;height:auto;padding:0;border:0}
+.match-card-top:empty{display:none}
+.match-card:not(.is-live) .match-card-top{display:none}
+.match-card .matchup{margin-top:0}
+.match-card .match-state{margin-left:auto}
+.profile-stats{grid-template-columns:1fr}
+.balance-card{margin-top:14px;padding:20px;border:1px solid var(--line2);border-radius:18px;background:linear-gradient(135deg,var(--panel2),var(--panel));}
+.balance-card-top{display:flex;align-items:center;justify-content:space-between}
+.balance-symbol{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:var(--panel3);color:var(--muted);font-weight:800}
+.balance-value{display:block;font-size:34px;line-height:1.15;letter-spacing:-.05em;margin-top:12px}
+.balance-card p{font-size:11px;color:var(--muted);margin-top:7px;max-width:34ch}
+@media(max-width:600px){
+ .insight-brand-logo{width:64px;height:64px;transform:translateY(6px)}
+ .insight-strip{padding-top:16px;padding-bottom:12px}
+ .sticky-match-controls.is-collapsed .controls-collapse-row{margin:0}
+ .match-card .matchup{margin-top:0}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
