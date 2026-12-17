@@ -99,6 +99,68 @@
     el.addEventListener('click',ev=>{if(ev.target.dataset.close==='1')el.hidden=true;if(ev.target.closest('#save-forecast'))saveActiveForecast();});
     document.addEventListener('keydown',ev=>{if(ev.key==='Escape')el.hidden=true;});
   }
+  function analysisStatValue(value){
+    if(value===null||value===undefined||value==='')return '—';
+    if(typeof value==='object')return value.displayValue||value.value||'—';
+    return String(value);
+  }
+  function renderMatchAnalysis(data,e){
+    const box=data?.boxscore||{},teams=box.teams||[],stats=[];
+    for(const team of teams){
+      const side=team.homeAway==='home'?'home':'away';
+      for(const item of team.statistics||[]){
+        const name=item.label||item.name||item.abbreviation;
+        if(!name)continue;
+        let row=stats.find(x=>x.name===name);
+        if(!row){row={name,home:'—',away:'—'};stats.push(row);}
+        row[side]=analysisStatValue(item.displayValue??item.value);
+      }
+    }
+    const leaders=(data?.leaders||[]).flatMap(group=>(group.leaders||[]).slice(0,2).map(item=>({
+      category:group.displayName||group.name||'Лидер',
+      athlete:item.athlete?.displayName||item.athlete?.fullName||'',
+      value:item.displayValue||item.value||''
+    }))).filter(x=>x.athlete);
+    const injuries=(data?.injuries||[]).flatMap(group=>(group.injuries||[]).map(item=>({
+      team:group.displayName||group.team?.displayName||'',
+      player:item.athlete?.displayName||item.athlete?.fullName||'',
+      status:item.status||item.type?.description||item.details||'Статус не указан'
+    }))).filter(x=>x.player);
+    const odds=(data?.pickcenter||[]).slice(0,2);
+    const escText=esc;
+    let html='<section class="live-analysis"><div class="live-analysis-heading"><div><b>ДАННЫЕ МАТЧА</b><small>Статистика из доступного фида ESPN</small></div><span class="analysis-source">ESPN</span></div>';
+    if(stats.length){
+      html+='<div class="analysis-table"><div class="analysis-table-head"><span>ПОКАЗАТЕЛЬ</span><b>'+escText(e.home.name)+'</b><b>'+escText(e.away.name)+'</b></div>'+
+        stats.slice(0,12).map(row=>'<div class="analysis-table-row"><span>'+escText(row.name)+'</span><b>'+escText(row.home)+'</b><b>'+escText(row.away)+'</b></div>').join('')+'</div>';
+    }else{
+      html+='<div class="analysis-empty">Подробная командная статистика для этого события пока не опубликована источником.</div>';
+    }
+    if(leaders.length)html+='<div class="analysis-subsection"><b>ЛИДЕРЫ</b><div class="analysis-leaders">'+leaders.slice(0,6).map(x=>'<div><small>'+escText(x.category)+'</small><b>'+escText(x.athlete)+'</b><span>'+escText(x.value)+'</span></div>').join('')+'</div></div>';
+    if(injuries.length)html+='<div class="analysis-subsection"><b>СОСТАВ И ПОТЕРИ</b><div class="analysis-injuries">'+injuries.slice(0,8).map(x=>'<div><b>'+escText(x.player)+'</b><span>'+escText(x.team)+' · '+escText(x.status)+'</span></div>').join('')+'</div>';
+    else html+='<div class="analysis-subsection"><b>СОСТАВ И ПОТЕРИ</b><p class="analysis-muted">Источник не передал подтверждённый список травм или отсутствующих игроков.</p></div>';
+    if(odds.length)html+='<div class="analysis-subsection"><b>КОЭФФИЦИЕНТЫ ИЗ ФИДА</b><div class="analysis-odds">'+odds.map(x=>'<div><b>'+escText(x.provider?.name||'Источник')+'</b><span>'+escText(x.details||x.overUnder||'Линия доступна')+'</span></div>').join('')+'</div></div>';
+    html+='</section>';
+    return html;
+  }
+  async function loadMatchAnalysis(e){
+    const target=$('match-analysis-content');
+    if(!target)return;
+    target.innerHTML='<div class="analysis-loading"><span class="spinner"></span><b>Запрашиваем расширенную статистику…</b></div>';
+    let payload=null,lastError=null;
+    for(const host of API_HOSTS){
+      try{
+        const response=await fetch(host+'/'+e.id.split(':')[0]+'/summary?event='+encodeURIComponent(e.rawId),{headers:{Accept:'application/json'},cache:'no-store'});
+        if(!response.ok)throw new Error('HTTP '+response.status);
+        payload=await response.json();break;
+      }catch(error){lastError=error;}
+    }
+    if(state.activeForecast?.id!==e.id)return;
+    if(!payload){
+      target.innerHTML='<div class="analysis-empty">Не удалось получить расширенную статистику. Основная карточка и базовая оценка остаются доступны.</div>';
+      return;
+    }
+    target.innerHTML=renderMatchAnalysis(payload,e);
+  }
   function openForecast(e){
     ensureForecastModal();
     state.activeForecast=e;
@@ -126,8 +188,10 @@
       '<div class="forecast-picks-heading"><div><b>ВЕРОЯТНЫЕ СЦЕНАРИИ</b><small>Расчёт модели, не гарантия результата</small></div><span>АНАЛИТИКА</span></div>'+
       '<div class="forecast-probability-list">'+model.picks.map((p,i)=>'<article class="prediction-card"><div class="prediction-card-top"><span class="prediction-number">СЦЕНАРИЙ 0'+(i+1)+'</span><span class="prediction-percent">'+Math.round(p.prob*100)+'%</span></div><h3>'+esc(p.name)+'</h3><div class="probability-track"><i style="width:'+Math.round(p.prob*100)+'%"></i></div><div class="prediction-metrics"><div><small>ВЕРОЯТНОСТЬ</small><b>'+Math.round(p.prob*100)+'%</b></div><div><small>РАСЧЁТНЫЙ КОЭФФИЦИЕНТ</small><b>'+p.fair.toFixed(2)+'</b></div></div><p>'+reasons+'</p></article>').join('')+'</div>'+
       '<section class="forecast-method"><b>Как рассчитан прогноз</b><p>'+reasons+' Источник не предоставляет здесь данные о травмах, составах и xG.</p></section>'+
+      '<div id="match-analysis-content"><div class="analysis-loading"><span class="spinner"></span><b>Загружаем расширенную статистику…</b></div></div>'+
       '<div class="forecast-confidence"><span>НАДЁЖНОСТЬ ОЦЕНКИ</span><b>'+model.confidence+'</b></div>'+ '<button type="button" id="save-forecast" class="save-forecast '+(state.saved.some(x=>x.id===e.id)?'is-saved':'')+'">'+(state.saved.some(x=>x.id===e.id)?'✓ Сохранено':'＋ Сохранить матч')+'</button>';
     modal.hidden=false;
+    loadMatchAnalysis(e);
   }
   const TEAM_RU={
     'Arsenal':'Арсенал','Chelsea':'Челси','Liverpool':'Ливерпуль','Manchester City':'Манчестер Сити','Manchester United':'Манчестер Юнайтед','Tottenham Hotspur':'Тоттенхэм','Newcastle United':'Ньюкасл','Aston Villa':'Астон Вилла','West Ham United':'Вест Хэм','Brighton & Hove Albion':'Брайтон','Everton':'Эвертон','Leicester City':'Лестер','Wolverhampton Wanderers':'Вулверхэмптон','Crystal Palace':'Кристал Пэлас','Nottingham Forest':'Ноттингем Форест','Fulham':'Фулхэм','Brentford':'Брентфорд','Bournemouth':'Борнмут','Ipswich Town':'Ипсвич','Southampton':'Саутгемптон',
