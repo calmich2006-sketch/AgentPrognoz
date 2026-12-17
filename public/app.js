@@ -279,14 +279,14 @@
   function russianTeamName(name){
     if(!name)return name;
     if(TEAM_RU[name])return TEAM_RU[name];
-    const normalize=value=>value.normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/&/g,'and').replace(/\\b(FC|CF|AFC|SC|AC|Club|Football Club)\\b/gi,'').replace(/[^a-z0-9]+/gi,' ').replace(/\\s+/g,' ').trim().toLowerCase();
+    const normalize=value=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/&/g,'and').replace(/\b(FC|CF|AFC|SC|AC|Club|Football Club)\b/gi,'').replace(/[^a-z0-9]+/gi,' ').replace(/\s+/g,' ').trim().toLowerCase();
     const normalized=normalize(name);
     const alias=Object.keys(TEAM_RU).find(key=>normalize(key)===normalized);
     if(alias)return TEAM_RU[alias];
-    const cleaned=name.replace(/\\b(FC|CF|AFC|SC|AC|Club|Football Club)\\b/gi,'').replace(/\\s+/g,' ').trim();
+    const cleaned=name.replace(/\b(FC|CF|AFC|SC|AC|Club|Football Club)\b/gi,'').replace(/\s+/g,' ').trim();
     const translit={a:'а',b:'б',c:'к',d:'д',e:'е',f:'ф',g:'г',h:'х',i:'и',j:'дж',k:'к',l:'л',m:'м',n:'н',o:'о',p:'п',q:'к',r:'р',s:'с',t:'т',u:'у',v:'в',w:'у',x:'кс',y:'й',z:'з'};
     const known={united:'Юнайтед',city:'Сити',town:'Таун',rovers:'Роверс',wanderers:'Уондерерс',athletic:'Атлетик',sporting:'Спортинг',real:'Реал',racing:'Расинг',county:'Каунти',hotspur:'Хотспур',saints:'Сэйнтс',albion:'Альбион',bayern:'Бавария',borussia:'Боруссия',dynamo:'Динамо',dinamo:'Динамо',olympique:'Олимпик',olympiacos:'Олимпиакос',internacional:'Интернасьонал',atletico:'Атлетико',athletico:'Атлетико'};
-    return cleaned.split(/\\s+/).map(word=>{
+    return cleaned.split(/\s+/).map(word=>{
       if(!/[a-z]/i.test(word))return word;
       if(known[word.toLowerCase()])return known[word.toLowerCase()];
       return word.replace(/[a-z]/gi,ch=>translit[ch.toLowerCase()]||ch);
@@ -438,7 +438,6 @@
     $('saved-count').textContent=state.saved.length;
     $('clear-search').hidden=!state.search;
     $('search-wrap').classList.toggle('has-query',!!state.search);
-    $('results-title').textContent=state.status==='live'?'Прямой эфир':state.status==='upcoming'?'Предстоящие матчи':state.status==='finished'?'Завершённые матчи':state.date==='today'?'Сегодня':state.date==='all'?'Ближайшие матчи':fullDay(dateFromKey(state.date));
     if(state.view==='leagues')return;
     const events=filtered();
     if(!events.length&&(state.loading||state.fetching)){$('matches').innerHTML='<div class="loading"><span class="spinner"></span><b>Пожалуйста, подождите</b><small>Загружаем матчи по выбранным параметрам. Это может занять несколько секунд.</small><span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>';$('match-count').textContent='…';return;}
