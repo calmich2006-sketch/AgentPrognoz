@@ -267,3 +267,9 @@ body[data-theme=light] .bottom-nav-item.active{color:#326bd0;background:rgba(65,
   .match-card,.match-state.live i{animation:none!important}
   .match-card,.icon-button,.sport-tab,.date-chip,.bottom-nav-item{transition:none!important}
 }
+
+
+/* Viewport stability: changing the selected day or LIVE filter must not
+   let browser scroll anchoring jump the page while match cards are replaced. */
+#matches{min-height:clamp(280px,42svh,520px);overflow-anchor:none}
+.sticky-match-controls,.date-section,.status-tools-row{overflow-anchor:none}
