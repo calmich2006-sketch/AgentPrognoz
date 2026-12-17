@@ -175,13 +175,23 @@
     if(state.activeForecast?.id!==e.id)return;
     updateRecentForecast(e,modelWithRecentForm(e,home,away));
   }
+  function closeForecast(){
+    const modal=$('forecast-modal');
+    if(!modal||modal.hidden||modal.classList.contains('is-closing'))return;
+    modal.classList.remove('is-open');
+    modal.classList.add('is-closing');
+    const dialog=modal.querySelector('.forecast-dialog');
+    const finish=()=>{modal.hidden=true;modal.classList.remove('is-closing');};
+    dialog?.addEventListener('animationend',finish,{once:true});
+    window.setTimeout(finish,420);
+  }
   function ensureForecastModal(){
     if($('forecast-modal'))return;
     const el=document.createElement('div');el.id='forecast-modal';el.className='forecast-modal';el.hidden=true;
-    el.innerHTML='<div class="forecast-backdrop" data-close="1"></div><section class="forecast-dialog" role="dialog" aria-modal="true" aria-labelledby="forecast-title"><button class="forecast-close" data-close="1" aria-label="Закрыть">×</button><div class="forecast-kicker">АГЕНТ ПРОГНОЗ · АНАЛИТИКА МАТЧА</div><h2 id="forecast-title">Прогнозы на матч</h2><p class="forecast-subtitle" id="forecast-subtitle"></p><div id="forecast-body"></div><p class="forecast-disclaimer">Это базовая статистическая оценка, а не обученная нейросеть. Линии российских букмекеров, xG, составы и травмы пока не подключены. Прогноз не гарантирует результат.</p></section>';
+    el.innerHTML='<div class="forecast-backdrop" data-close="1"></div><section class="forecast-dialog" role="dialog" aria-modal="true" aria-labelledby="forecast-title"><button class="forecast-close" data-close="1" aria-label="Закрыть">×</button><div class="forecast-kicker">АГЕНТ ПРОГНОЗ</div><h2 id="forecast-title">Прогнозы на матч</h2><p class="forecast-subtitle" id="forecast-subtitle"></p><div id="forecast-body"></div></section>';
     document.body.appendChild(el);
-    el.addEventListener('click',ev=>{if(ev.target.dataset.close==='1')el.hidden=true;if(ev.target.closest('#save-forecast'))saveActiveForecast();});
-    document.addEventListener('keydown',ev=>{if(ev.key==='Escape')el.hidden=true;});
+    el.addEventListener('click',ev=>{if(ev.target.dataset.close==='1')closeForecast();if(ev.target.closest('#save-forecast'))saveActiveForecast();});
+    document.addEventListener('keydown',ev=>{if(ev.key==='Escape')closeForecast();});
   }
   function analysisStatValue(value){
     if(value===null||value===undefined||value==='')return '—';
@@ -251,32 +261,28 @@
     const modal=$('forecast-modal'),model=buildForecast(e),date=new Date(e.date);
     const dateText=date.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
     const timeText=date.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
-    const status=e.live?(e.displayClock||e.detail||'Идёт матч'):e.completed?(e.detail||'Матч завершён'):'Начало матча';
     const hasScore=e.home.score!=null&&e.away.score!=null;
     const score=hasScore?esc(e.home.score)+' : '+esc(e.away.score):'— : —';
     const logo=(team)=>team.logo?'<img src="'+esc(team.logo)+'" alt="" onerror="this.style.display=\'none\'">':'<span class="forecast-team-fallback">'+esc((team.name||'?').slice(0,1))+'</span>';
-    $('forecast-title').textContent='Матч и прогноз';
-    $('forecast-subtitle').textContent=e.league+' · '+(e.kind==='hockey'?'Хоккей':'Футбол');
-    const reasons=model.hasForm?'Оценка учитывает сезонный баланс команд и домашнее преимущество.':'Базовая оценка по средним показателям результативности и домашнему преимуществу.';
+    $('forecast-title').textContent='Прогнозы';
+    $('forecast-subtitle').textContent=e.league+' · '+dateText+' · '+timeText;
     $('forecast-body').innerHTML=
       '<section class="forecast-match-hero">'+
-        '<div class="forecast-match-meta"><span>'+esc(dateText)+' · '+timeText+'</span><b class="'+(e.live?'forecast-live':'')+'">'+esc(status)+'</b></div>'+
         '<div class="forecast-versus">'+
-          '<div class="forecast-side">'+logo(e.home)+'<b>'+esc(e.home.name)+'</b><small>Хозяева</small></div>'+
+          '<div class="forecast-side">'+logo(e.home)+'<b>'+esc(e.home.name)+'</b></div>'+
           '<div class="forecast-score">'+score+'</div>'+
-          '<div class="forecast-side">'+logo(e.away)+'<b>'+esc(e.away.name)+'</b><small>Гости</small></div>'+
+          '<div class="forecast-side">'+logo(e.away)+'<b>'+esc(e.away.name)+'</b></div>'+
         '</div>'+
-        '<div class="forecast-match-footer"><span>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+'</span><span>'+(e.live?'LIVE':e.completed?'ЗАВЕРШЁН':'ПРЕДСТОЯЩИЙ МАТЧ')+'</span></div>'+
+        '<div class="forecast-match-footer"><span>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+'</span><span>'+(e.live?'LIVE':e.completed?'ЗАВЕРШЁН':'НАЧАЛО · '+timeText)+'</span></div>'+
       '</section>'+
-      '<section class="match-detail-strip"><div><small>СОСТОЯНИЕ</small><b>'+(e.completed?'Завершён':e.live?'Идёт сейчас':'До начала')+'</b></div><div><small>ВИД СПОРТА</small><b>'+(e.kind==='hockey'?'Хоккей':'Футбол')+'</b></div><div><small>ДАННЫЕ</small><b>'+(model.hasForm?'Сезонный баланс':'Базовая оценка')+'</b></div></section>'+
-      '<div class="forecast-picks-heading"><div><b>ВЕРОЯТНЫЕ СЦЕНАРИИ</b><small>Расчёт модели, не гарантия результата</small></div><span>АНАЛИТИКА</span></div>'+
-      '<div class="forecast-probability-list">'+model.picks.map((p,i)=>'<article class="prediction-card"><div class="prediction-card-top"><span class="prediction-number">СЦЕНАРИЙ 0'+(i+1)+'</span><span class="prediction-percent">'+Math.round(p.prob*100)+'%</span></div><h3>'+esc(p.name)+'</h3><div class="probability-track"><i style="width:'+Math.round(p.prob*100)+'%"></i></div><div class="prediction-metrics"><div><small>ВЕРОЯТНОСТЬ</small><b>'+Math.round(p.prob*100)+'%</b></div><div><small>РАСЧЁТНЫЙ КОЭФФИЦИЕНТ</small><b>'+p.fair.toFixed(2)+'</b></div></div><p>'+reasons+'</p></article>').join('')+'</div>'+
-      '<section class="forecast-method"><b>Как рассчитан прогноз</b><p>'+reasons+' Источник не предоставляет здесь данные о травмах, составах и xG.</p></section>'+
-      '<div id="match-analysis-content"><div class="analysis-loading"><span class="spinner"></span><b>Загружаем расширенную статистику…</b></div></div>'+
-      '<div class="forecast-confidence"><span>НАДЁЖНОСТЬ ОЦЕНКИ</span><b>'+model.confidence+'</b></div>'+ '<button type="button" id="save-forecast" class="save-forecast '+(state.saved.some(x=>x.id===e.id)?'is-saved':'')+'">'+(state.saved.some(x=>x.id===e.id)?'✓ Сохранено':'＋ Сохранить матч')+'</button>';
+      '<section class="minimal-picks" aria-label="Два прогноза">'+model.picks.slice(0,2).map((p,i)=>
+        '<article class="minimal-pick"><div class="minimal-pick-copy"><span>ПРОГНОЗ 0'+(i+1)+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>КОЭФФИЦИЕНТ</small><strong>'+p.fair.toFixed(2)+'</strong></div></article>'
+      ).join('')+'</section>'+
+      '<p class="minimal-picks-note">Коэффициенты рассчитаны моделью и не являются линией букмекера.</p>'+
+      '<button type="button" id="save-forecast" class="save-forecast '+(state.saved.some(x=>x.id===e.id)?'is-saved':'')+'">'+(state.saved.some(x=>x.id===e.id)?'✓ Сохранено':'＋ Сохранить матч')+'</button>';
     modal.hidden=false;
-    loadMatchAnalysis(e);
-    loadRecentForecast(e);
+    modal.classList.remove('is-closing','is-open');
+    requestAnimationFrame(()=>modal.classList.add('is-open'));
   }
   const TEAM_RU={
     'Arsenal':'Арсенал','Chelsea':'Челси','Liverpool':'Ливерпуль','Manchester City':'Манчестер Сити','Manchester United':'Манчестер Юнайтед','Tottenham Hotspur':'Тоттенхэм','Newcastle United':'Ньюкасл','Aston Villa':'Астон Вилла','West Ham United':'Вест Хэм','Brighton & Hove Albion':'Брайтон','Everton':'Эвертон','Leicester City':'Лестер','Wolverhampton Wanderers':'Вулверхэмптон','Crystal Palace':'Кристал Пэлас','Nottingham Forest':'Ноттингем Форест','Fulham':'Фулхэм','Brentford':'Брентфорд','Bournemouth':'Борнмут','Ipswich Town':'Ипсвич','Southampton':'Саутгемптон',
@@ -488,10 +494,14 @@
       '<button class="league-card all-leagues-card" data-all-leagues="true"><span class="league-emblem all-leagues-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span><span class="league-card-copy"><b>Все турниры</b><small>Матчи всех чемпионатов</small></span><span class="league-card-count">'+allCount+'</span><span class="league-card-arrow">›</span></button>'+
       (cards.length?Array.from(groups.entries()).map(([country,list])=>'<section class="catalog-country"><h3>'+esc(country)+'</h3><div class="catalog-grid">'+list.map(l=>'<button class="league-card" data-league="'+esc(l.name)+'" data-country="'+esc(l.country)+'" data-kind="'+l.kind+'"><span class="league-emblem country-flag" aria-hidden="true">'+countryFlag(l)+'</span><span class="league-card-copy"><b>'+esc(l.name)+'</b><small>'+esc(l.country)+'</small></span><span class="league-card-count">'+l.count+'</span><span class="league-card-arrow">›</span></button>').join('')+'</div></section>').join(''):(state.loading||state.fetching?'<div class="loading"><span class="spinner"></span><b>Загружаем турниры</b><small>Ищем матчи на выбранную дату.</small></div>':'<div class="empty"><b>На эту дату матчей нет</b><small>Выбери другой день или вид спорта.</small></div>'));
   }
+  let lastAnimatedViewState='';
   function render(){
+    const viewSignature=[state.view,state.sport,state.status,state.date,state.league,state.country,state.search].join('|');
+    const shouldAnimate=!!lastAnimatedViewState&&viewSignature!==lastAnimatedViewState;
+    lastAnimatedViewState=viewSignature;
     renderDates();
     const catalog=$('league-catalog'),heading=$('matches-heading'),matches=$('matches');
-    catalog.hidden=state.view!=='leagues';heading.hidden=state.view!=='matches';matches.hidden=state.view!=='matches';document.querySelectorAll('.view-switch').forEach(b=>{const active=b.dataset.view===state.view;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
+    catalog.hidden=state.view!=='leagues';heading.hidden=state.view!=='matches';matches.hidden=state.view!=='matches';if(shouldAnimate){const target=state.view==='leagues'?catalog:matches;target.classList.remove('view-transition-in');void target.offsetWidth;target.classList.add('view-transition-in');}document.querySelectorAll('.view-switch').forEach(b=>{const active=b.dataset.view===state.view;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
     if(state.view==='leagues'){renderLeagueCatalog();}
     document.querySelectorAll('.sport-tab').forEach(b=>b.classList.toggle('active',b.dataset.sport===state.sport));
     const liveButton=document.querySelector('.sport-live-tab');if(liveButton){liveButton.classList.toggle('active',state.status==='live');liveButton.setAttribute('aria-pressed',String(state.status==='live'));}
