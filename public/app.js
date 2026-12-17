@@ -118,7 +118,11 @@
       '</section>'+
       '<div class="forecast-picks-heading"><b>ВЕРОЯТНЫЕ ИСХОДЫ</b><span>Оценка модели</span></div>'+
       model.picks.map((p,i)=>'<article class="prediction-card"><div class="prediction-number">ПРОГНОЗ '+(i+1)+'</div><h3>'+esc(p.name)+'</h3><div class="prediction-metrics"><div><small>ВЕРОЯТНОСТЬ</small><b>'+Math.round(p.prob*100)+'%</b></div><div><small>РАСЧЁТНЫЙ КОЭФФИЦИЕНТ</small><b>'+p.fair.toFixed(2)+'</b></div></div><p>'+reasons+'</p></article>').join('')+
-      '<div class="forecast-confidence"><span>ТОЧНОСТЬ ОЦЕНКИ</span><b>'+model.confidence+'</b></div>';
+      '<section class="match-detail-strip"><div><small>СОСТОЯНИЕ</small><b>'+(e.completed?'Завершён':e.live?'Идёт сейчас':'До начала')+'</b></div><div><small>ВИД СПОРТА</small><b>'+(e.kind==='hockey'?'Хоккей':'Футбол')+'</b></div><div><small>ДАННЫЕ</small><b>'+(model.hasForm?'Есть форма':'Базовая оценка')+'</b></div></section>'+
+      '<div class="forecast-picks-heading"><div><b>СЦЕНАРИИ МАТЧА</b><small>Расчётная вероятность каждого исхода</small></div><span>МОДЕЛЬ</span></div>'+
+      '<div class="forecast-probability-list">'+model.picks.map((p,i)=>'<article class="prediction-card"><div class="prediction-card-top"><span class="prediction-number">СЦЕНАРИЙ 0'+(i+1)+'</span><span class="prediction-percent">'+Math.round(p.prob*100)+'%</span></div><h3>'+esc(p.name)+'</h3><div class="probability-track"><i style="width:'+Math.round(p.prob*100)+'%"></i></div><div class="prediction-metrics"><div><small>ВЕРОЯТНОСТЬ</small><b>'+Math.round(p.prob*100)+'%</b></div><div><small>СПРАВЕДЛИВЫЙ КОЭФФИЦИЕНТ</small><b>'+p.fair.toFixed(2)+'</b></div></div><p>'+reasons+'</p></article>').join('')+'</div>'+
+      '<section class="forecast-method"><b>Как рассчитан прогноз</b><p>'+(model.hasForm?'Учитываются сезонный баланс команд и преимущество домашнего поля.':'Используются усреднённые показатели результативности и фактор домашнего поля; данных о форме команд недостаточно.')+'</p></section>'+
+      '<div class="forecast-confidence"><span>НАДЁЖНОСТЬ ОЦЕНКИ</span><b>'+model.confidence+'</b></div>';
     modal.hidden=false;
   }
   const TEAM_RU={
