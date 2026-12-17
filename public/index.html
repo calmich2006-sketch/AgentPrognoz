@@ -50,7 +50,7 @@
           </span>
         </button>
       </section>
-
+      <section class="insight-strip" aria-label="Сводка спортивных событий"><div class="insight-copy"><span class="section-topline">СЕГОДНЯ В СПОРТЕ</span><h2>Вся картина <em>игрового дня</em></h2><p>Быстрый обзор матчей, LIVE и твоих сохранённых событий.</p></div><div class="insight-metrics"><article><small>МАТЧИ</small><b id="total-count">—</b><span>в ленте</span></article><article><small>LIVE</small><b id="dashboard-live">0</b><span>прямо сейчас</span></article><article><small>СОХРАНЕНО</small><b id="saved-count">0</b><span>в избранном</span></article></div></section>
       <div class="sticky-match-controls">
         <nav class="sport-tabs" aria-label="Вид спорта">
           <button class="sport-tab active" data-sport="all">Все события</button>
@@ -145,13 +145,7 @@
       </footer>
     </div>
 
-    <section id="forecasts-page" class="secondary-page" hidden>
-      <div class="secondary-heading">
-        <span class="section-topline">ЛИЧНЫЙ РАЗДЕЛ</span>
-        <h1>Мои <em>прогнозы</em></h1>
-        <p>Сохранённые прогнозы и история твоих решений появятся здесь.</p>
-      </div>
-    </section>
+    <section id="forecasts-page" class="secondary-page" hidden><div class="secondary-heading"><span class="section-topline">ТВОЯ ПЕРСОНАЛЬНАЯ ЛЕНТА</span><h1>Сохранённые <em>матчи</em></h1><p>Матчи, к которым ты хочешь вернуться. Сохраняй их из окна аналитики.</p></div><div class="saved-toolbar"><span id="saved-total">0 сохранённых матчей</span><button type="button" id="clear-saved" class="text-action">Очистить список</button></div><div id="saved-list" class="saved-list"><div class="empty"><b>Пока ничего не сохранено</b><small>Открой матч и нажми «Сохранить матч».</small></div></div></section>
 
     <section id="profile-page" class="secondary-page" hidden>
       <div class="secondary-heading">
@@ -167,15 +161,7 @@
         <div class="profile-username" id="profile-username"></div>
         <div class="profile-caption">Профиль Telegram</div>
       </div>
-      <section class="balance-card" aria-label="Баланс">
-        <div class="balance-top">
-          <span>БАЛАНС</span>
-          <span class="balance-status">АКТУАЛЬНЫЙ</span>
-        </div>
-        <div class="balance-label">Текущий баланс</div>
-        <div class="balance-value" id="current-balance">— ₽</div>
-        <p>Баланс станет доступен после подключения платёжной системы и учёта операций.</p>
-      </section>
+      <section class="profile-stats" aria-label="Статистика профиля"><article><small>СОХРАНЕНО</small><b id="profile-saved-count">0</b><span>матчей</span></article><article><small>ИСТОЧНИК</small><b>ESPN</b><span>спортивные данные</span></article></section><div class="profile-note"><b>Локальный профиль</b><p>Список сохранённых матчей хранится на этом устройстве. Платёжная система и серверная история прогнозов пока не подключены.</p></div>
     </section>
 
     <nav class="bottom-nav" aria-label="Основная навигация">
