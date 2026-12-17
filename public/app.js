@@ -399,7 +399,7 @@
   function render(){
     renderDates();
     const catalog=$('league-catalog'),heading=$('matches-heading'),matches=$('matches');
-    catalog.hidden=state.view!=='leagues';heading.hidden=state.view!=='matches';matches.hidden=state.view!=='matches';
+    catalog.hidden=state.view!=='leagues';heading.hidden=state.view!=='matches';matches.hidden=state.view!=='matches';$('back-to-leagues').hidden=state.view!=='matches';
     if(state.view==='leagues'){renderLeagueCatalog();}
     document.querySelectorAll('.sport-tab').forEach(b=>b.classList.toggle('active',b.dataset.sport===state.sport));
     document.querySelectorAll('.status-tab').forEach(b=>b.classList.toggle('active',b.dataset.status===state.status));
