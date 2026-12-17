@@ -103,9 +103,9 @@
     const hasScore=e.home.score!=null&&e.away.score!=null;
     const score=hasScore?esc(e.home.score)+' : '+esc(e.away.score):'— : —';
     const logo=(team)=>team.logo?'<img src="'+esc(team.logo)+'" alt="" onerror="this.style.display=\'none\'">':'<span class="forecast-team-fallback">'+esc((team.name||'?').slice(0,1))+'</span>';
-    $('forecast-title').textContent='Прогноз на матч';
+    $('forecast-title').textContent='Матч и прогноз';
     $('forecast-subtitle').textContent=e.league+' · '+(e.kind==='hockey'?'Хоккей':'Футбол');
-    const reasons=model.hasForm?'С учётом домашнего преимущества и сезонного баланса команд.':'Базовая оценка по средним голам и фактору домашнего поля.';
+    const reasons=model.hasForm?'Оценка учитывает сезонный баланс команд и домашнее преимущество.':'Базовая оценка по средним показателям результативности и домашнему преимуществу.';
     $('forecast-body').innerHTML=
       '<section class="forecast-match-hero">'+
         '<div class="forecast-match-meta"><span>'+esc(dateText)+' · '+timeText+'</span><b class="'+(e.live?'forecast-live':'')+'">'+esc(status)+'</b></div>'+
@@ -114,14 +114,12 @@
           '<div class="forecast-score">'+score+'</div>'+
           '<div class="forecast-side">'+logo(e.away)+'<b>'+esc(e.away.name)+'</b><small>Гости</small></div>'+
         '</div>'+
-        '<div class="forecast-match-footer">'+(e.live?'МАТЧ ИДЁТ':e.completed?'РЕЗУЛЬТАТ МАТЧА':'ПРЕДМАТЧЕВЫЙ ПРОГНОЗ')+'</div>'+
+        '<div class="forecast-match-footer"><span>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+'</span><span>'+(e.live?'LIVE':e.completed?'ЗАВЕРШЁН':'ПРЕДСТОЯЩИЙ МАТЧ')+'</span></div>'+
       '</section>'+
-      '<div class="forecast-picks-heading"><b>ВЕРОЯТНЫЕ ИСХОДЫ</b><span>Оценка модели</span></div>'+
-      model.picks.map((p,i)=>'<article class="prediction-card"><div class="prediction-number">ПРОГНОЗ '+(i+1)+'</div><h3>'+esc(p.name)+'</h3><div class="prediction-metrics"><div><small>ВЕРОЯТНОСТЬ</small><b>'+Math.round(p.prob*100)+'%</b></div><div><small>РАСЧЁТНЫЙ КОЭФФИЦИЕНТ</small><b>'+p.fair.toFixed(2)+'</b></div></div><p>'+reasons+'</p></article>').join('')+
-      '<section class="match-detail-strip"><div><small>СОСТОЯНИЕ</small><b>'+(e.completed?'Завершён':e.live?'Идёт сейчас':'До начала')+'</b></div><div><small>ВИД СПОРТА</small><b>'+(e.kind==='hockey'?'Хоккей':'Футбол')+'</b></div><div><small>ДАННЫЕ</small><b>'+(model.hasForm?'Есть форма':'Базовая оценка')+'</b></div></section>'+
-      '<div class="forecast-picks-heading"><div><b>СЦЕНАРИИ МАТЧА</b><small>Расчётная вероятность каждого исхода</small></div><span>МОДЕЛЬ</span></div>'+
-      '<div class="forecast-probability-list">'+model.picks.map((p,i)=>'<article class="prediction-card"><div class="prediction-card-top"><span class="prediction-number">СЦЕНАРИЙ 0'+(i+1)+'</span><span class="prediction-percent">'+Math.round(p.prob*100)+'%</span></div><h3>'+esc(p.name)+'</h3><div class="probability-track"><i style="width:'+Math.round(p.prob*100)+'%"></i></div><div class="prediction-metrics"><div><small>ВЕРОЯТНОСТЬ</small><b>'+Math.round(p.prob*100)+'%</b></div><div><small>СПРАВЕДЛИВЫЙ КОЭФФИЦИЕНТ</small><b>'+p.fair.toFixed(2)+'</b></div></div><p>'+reasons+'</p></article>').join('')+'</div>'+
-      '<section class="forecast-method"><b>Как рассчитан прогноз</b><p>'+(model.hasForm?'Учитываются сезонный баланс команд и преимущество домашнего поля.':'Используются усреднённые показатели результативности и фактор домашнего поля; данных о форме команд недостаточно.')+'</p></section>'+
+      '<section class="match-detail-strip"><div><small>СОСТОЯНИЕ</small><b>'+(e.completed?'Завершён':e.live?'Идёт сейчас':'До начала')+'</b></div><div><small>ВИД СПОРТА</small><b>'+(e.kind==='hockey'?'Хоккей':'Футбол')+'</b></div><div><small>ДАННЫЕ</small><b>'+(model.hasForm?'Сезонный баланс':'Базовая оценка')+'</b></div></section>'+
+      '<div class="forecast-picks-heading"><div><b>ВЕРОЯТНЫЕ СЦЕНАРИИ</b><small>Расчёт модели, не гарантия результата</small></div><span>АНАЛИТИКА</span></div>'+
+      '<div class="forecast-probability-list">'+model.picks.map((p,i)=>'<article class="prediction-card"><div class="prediction-card-top"><span class="prediction-number">СЦЕНАРИЙ 0'+(i+1)+'</span><span class="prediction-percent">'+Math.round(p.prob*100)+'%</span></div><h3>'+esc(p.name)+'</h3><div class="probability-track"><i style="width:'+Math.round(p.prob*100)+'%"></i></div><div class="prediction-metrics"><div><small>ВЕРОЯТНОСТЬ</small><b>'+Math.round(p.prob*100)+'%</b></div><div><small>РАСЧЁТНЫЙ КОЭФФИЦИЕНТ</small><b>'+p.fair.toFixed(2)+'</b></div></div><p>'+reasons+'</p></article>').join('')+'</div>'+
+      '<section class="forecast-method"><b>Как рассчитан прогноз</b><p>'+reasons+' Источник не предоставляет здесь данные о травмах, составах и xG.</p></section>'+
       '<div class="forecast-confidence"><span>НАДЁЖНОСТЬ ОЦЕНКИ</span><b>'+model.confidence+'</b></div>';
     modal.hidden=false;
   }
