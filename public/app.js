@@ -219,11 +219,11 @@
     const picks=[];
     const add=(name,value,source,market,line)=>{
       const price=americanToDecimal(value,Boolean(value&&typeof value==='object'&&(value.decimalOdds||value.decimal)));
-      if(price)picks.push({name,fair:price,source:source||'Котировка из спортивного фида',market,line});
+      if(price)picks.push({name,fair:price,source:source||'',market,line});
     };
     const parseRows=rows=>{
       for(const row of rows||[]){
-        const provider=row.provider?.name||row.providerName||row.bookmaker?.name||'ESPN · источник не указан';
+        const provider=row.provider?.name||row.providerName||row.bookmaker?.name||'';
         const home=row.homeTeamOdds||row.homeOdds||row.home||{};
         const away=row.awayTeamOdds||row.awayOdds||row.away||{};
         const draw=row.drawOdds||row.tieOdds||row.draw||{};
@@ -303,7 +303,7 @@
     if(state.activeForecast?.id!==e.id)return;
     const expertModel=modelWithRecentForm(e,homeForm,awayForm);
     if(!expertModel||!expertModel.picks?.length){if(list)list.innerHTML='<div class="analysis-empty">Недостаточно свежих матчей для экспертной оценки. Не будем подбирать случайные варианты.</div>';return;}
-    const cleanProvider=value=>{const name=String(value||'').trim();if(/(consensus|accuscore|numberfire|teamrankings|projection|predict|model|espn analytics)/i.test(name))return '';return name||'ESPN · букмекерская линия';};
+    const cleanProvider=value=>{const name=String(value||'').trim();if(!name||/(consensus|accuscore|numberfire|teamrankings|projection|predict|model|espn analytics|unknown|not available)/i.test(name))return '';return name;};
     const odds=rawOdds.map(x=>({...x,source:cleanProvider(x.source)})).filter(x=>x.source&&Number.isFinite(Number(x.fair))&&Number(x.fair)>=1.01);
     const findOdds=pick=>{
       let targetName='';
@@ -318,10 +318,14 @@
     const selected=[];
     for(const expertPick of expertModel.picks){
       const quote=findOdds(expertPick);
-      selected.push(quote?{...quote,expertProbability:expertPick.probability,edge:(expertPick.probability*quote.fair)-1,realOdds:true}:{name:expertPick.name,fair:expertPick.fair,source:'МОДЕЛЬНАЯ ОЦЕНКА · НЕ БУКМЕКЕРСКАЯ ЛИНИЯ',expertProbability:expertPick.probability,realOdds:false});
+      if(!quote)continue;
+      selected.push({...quote,expertProbability:expertPick.probability,edge:(expertPick.probability*quote.fair)-1,realOdds:true});
       if(selected.length===2)break;
     }
-    if(!selected.length){if(list)list.innerHTML='<div class="analysis-empty">Недостаточно данных для прогноза по этому матчу.</div>';return;}
+    if(!selected.length){
+      if(list)list.innerHTML='<div class="analysis-empty">В фиде нет подтверждённой букмекерской линии для выбранных исходов. Коэффициенты не подменяем расчётными.</div>';
+      return;
+    }
     updateRecentForecast(e,{picks:selected,confidence:expertModel.confidence});
   }
   function closeForecast(){
