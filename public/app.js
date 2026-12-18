@@ -340,6 +340,21 @@
       });
       if(selected.length===2)break;
     }
+    if(selected.length<2){
+      const backup=buildForecast(e).picks;
+      for(const pick of backup){
+        if(selected.length===2)break;
+        if(selected.some(x=>x.name===pick.name))continue;
+        const quote=findOdds(pick);
+        selected.push({
+          name:pick.name,
+          fair:quote?.fair??pick.fair,
+          source:quote?.source??'РАСЧЁТ МОДЕЛИ · БУКМЕКЕРСКОЙ ЛИНИИ НЕТ',
+          expertProbability:pick.prob,
+          realOdds:Boolean(quote)
+        });
+      }
+    }
     // Always show two model-selected outcomes; real sportsbook prices replace
     // estimates only when an actual matching market/provider quote exists.
     updateRecentForecast(e,{picks:selected,confidence:expertModel.confidence,usedFallback});
