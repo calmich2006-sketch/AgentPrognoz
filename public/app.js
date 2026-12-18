@@ -193,7 +193,7 @@
     if(!model||state.activeForecast?.id!==e.id)return;
     const list=$('forecast-body')?.querySelector('.minimal-picks');if(!list)return;
     if(!model.picks.length){list.innerHTML='<div class="analysis-empty">Нет подходящих экспертных исходов для этого матча.</div>';return;}
-    list.innerHTML=model.picks.map(p=>'<article class="minimal-pick"><div class="minimal-pick-copy"><span>'+esc(p.source||'БУКМЕКЕРСКАЯ ЛИНИЯ')+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>КОЭФФИЦИЕНТ</small><strong>'+Number(p.fair).toFixed(2)+'</strong></div></article>').join('');
+    list.innerHTML=model.picks.slice(0,2).map(p=>'<article class="minimal-pick"><div class="minimal-pick-copy"><span>'+esc(p.source||'ПРОГНОЗ МОДЕЛИ')+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>БУКМЕКЕРСКИЙ КОЭФФИЦИЕНТ</small><strong>'+(p.realOdds&&Number.isFinite(Number(p.fair))?Number(p.fair).toFixed(2):'—')+'</strong></div></article>').join('');
   }
   function americanToDecimal(value,decimal=false){
     if(value&&typeof value==='object'){
@@ -301,8 +301,20 @@
     if(list)list.innerHTML='<div class="analysis-loading"><span class="spinner"></span><b>Анализируем форму команд и сверяем букмекерскую линию…</b></div>';
     const [homeForm,awayForm,rawOdds]=await Promise.all([fetchRecentTeamForm(e,e.home),fetchRecentTeamForm(e,e.away),fetchRealMatchOdds(e)]);
     if(state.activeForecast?.id!==e.id)return;
-    const expertModel=modelWithRecentForm(e,homeForm,awayForm);
-    if(!expertModel||!expertModel.picks?.length){if(list)list.innerHTML='<div class="analysis-empty">Недостаточно свежих матчей для экспертной оценки. Не будем подбирать случайные варианты.</div>';return;}
+    const recentModel=modelWithRecentForm(e,homeForm,awayForm);
+    // Always return two match selections. Use recent results when available,
+    // otherwise fall back to the event's season-record baseline model.
+    const fallback=buildForecast(e);
+    const expertModel=recentModel?.picks?.length>=2?recentModel:{
+      ...fallback,
+      picks:fallback.picks.map((p,i)=>({
+        ...p,
+        family:i===0?'result':'total',
+        probability:p.prob,
+        name:p.name,
+        realOdds:false
+      }))
+    };
     const cleanProvider=value=>{const name=String(value||'').trim();if(!name||/(consensus|accuscore|numberfire|teamrankings|projection|predict|model|espn analytics|unknown|not available)/i.test(name))return '';return name;};
     const odds=rawOdds.map(x=>({...x,source:cleanProvider(x.source)})).filter(x=>x.source&&Number.isFinite(Number(x.fair))&&Number(x.fair)>=1.01);
     const findOdds=pick=>{
@@ -345,19 +357,18 @@
     const selected=[];
     for(const expertPick of expertModel.picks){
       const quote=findOdds(expertPick);
-      if(!quote)continue;
-      const edge=(expertPick.probability*quote.fair)-1;
-      if(edge<=0)continue;
-      if(selected.some(x=>oddsName(x.name)===oddsName(quote.name)&&String(x.line??'')===String(quote.line??'')))continue;
-      selected.push({...quote,expertProbability:expertPick.probability,edge,realOdds:true});
+      if(quote){
+        const edge=(expertPick.probability*quote.fair)-1;
+        if(edge>0&&!selected.some(x=>oddsName(x.name)===oddsName(quote.name)&&String(x.line??'')===String(quote.line??''))){
+          selected.push({...quote,expertProbability:expertPick.probability,edge,realOdds:true});
+          continue;
+        }
+      }
+      // Keep the prediction visible even when the odds feed has no matching line.
+      selected.push({...expertPick,source:'ПРОГНОЗ МОДЕЛИ',realOdds:false});
+      if(selected.length===2)break;
     }
-    selected.sort((a,b)=>b.edge-a.edge);
-    selected.splice(2);
-    if(selected.length<2){
-      if(list)list.innerHTML='<div class="analysis-empty">Для этого матча фид не предоставил две подходящие котировки от названных букмекеров с коэффициентом от 1.50. Расчётными числами реальные линии не заменяем.</div>';
-      return;
-    }
-    updateRecentForecast(e,{picks:selected,confidence:expertModel.confidence});
+    updateRecentForecast(e,{picks:selected.slice(0,2),confidence:expertModel.confidence});
   }
   function closeForecast(){
     const modal=$('forecast-modal');
