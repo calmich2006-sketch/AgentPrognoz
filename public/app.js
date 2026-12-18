@@ -318,10 +318,10 @@
     const selected=[];
     for(const expertPick of expertModel.picks){
       const quote=findOdds(expertPick);
-      if(quote)selected.push({...quote,expertProbability:expertPick.probability,edge:(expertPick.probability*quote.fair)-1,realOdds:true});
+      selected.push(quote?{...quote,expertProbability:expertPick.probability,edge:(expertPick.probability*quote.fair)-1,realOdds:true}:{name:expertPick.name,fair:expertPick.fair,source:'МОДЕЛЬНАЯ ОЦЕНКА · НЕ БУКМЕКЕРСКАЯ ЛИНИЯ',expertProbability:expertPick.probability,realOdds:false});
       if(selected.length===2)break;
     }
-    if(!selected.length){if(list)list.innerHTML='<div class="analysis-empty">У этого матча сейчас нет подтверждённой букмекерской котировки на выбранные экспертные исходы. Не показываем расчётную цену вместо реальной.</div>';return;}
+    if(!selected.length){if(list)list.innerHTML='<div class="analysis-empty">Недостаточно данных для прогноза по этому матчу.</div>';return;}
     updateRecentForecast(e,{picks:selected,confidence:expertModel.confidence});
   }
   function closeForecast(){
