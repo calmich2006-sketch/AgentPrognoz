@@ -197,19 +197,71 @@
       list.innerHTML='<div class="analysis-empty">Нет достаточно вероятных исходов с расчётным коэффициентом строго выше 1.50. Модель не будет искусственно подбирать ставки.</div>';
     }else{
       list.innerHTML=model.picks.map((p,i)=>
-        '<article class="minimal-pick"><div class="minimal-pick-copy"><span>ПРОГНОЗ 0'+(i+1)+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>КОЭФФИЦИЕНТ</small><strong>'+p.fair.toFixed(2)+'</strong></div></article>'
+        '<article class="minimal-pick"><div class="minimal-pick-copy"><span>'+esc(p.source||'БУКМЕКЕРСКАЯ ЛИНИЯ')+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>КОЭФФИЦИЕНТ</small><strong>'+p.fair.toFixed(2)+'</strong></div></article>'
       ).join('');
     }
   }
-  async function loadRecentForecast(e){
-    const [home,away]=await Promise.all([fetchRecentTeamForm(e,e.home),fetchRecentTeamForm(e,e.away)]);
-    if(state.activeForecast?.id!==e.id)return;
-    const model=modelWithRecentForm(e,home,away);
-    if(model)updateRecentForecast(e,model);
-    else{
-      const list=$('forecast-body')?.querySelector('.minimal-picks');
-      if(list)list.innerHTML='<div class="analysis-empty">Персональный прогноз не опубликован: ESPN не предоставил проверяемую историю обеих команд. Вместо одинаковой шаблонной ставки показывать случайную оценку не будем.</div>';
+  function americanToDecimal(value){
+    const n=Number(value);
+    if(!Number.isFinite(n)||n===0)return null;
+    return n>0?1+n/100:1+100/Math.abs(n);
+  }
+  async function fetchRealMatchOdds(e){
+    const leaguePath=String(e.id||'').slice(0,String(e.id||'').lastIndexOf(':'));
+    if(!leaguePath||!e.rawId)return [];
+    for(const host of API_HOSTS){
+      try{
+        const url=host+'/'+leaguePath+'/summary?event='+encodeURIComponent(e.rawId)+'&enable=odds';
+        const response=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'});
+        if(!response.ok)continue;
+        const data=await response.json();
+        const rows=Array.isArray(data.pickcenter)?data.pickcenter:[];
+        const picks=[];
+        for(const row of rows){
+          const provider=row.provider?.name||'ESPN · букмекерская линия';
+          const home=americanToDecimal(row.homeTeamOdds?.moneyLine);
+          const away=americanToDecimal(row.awayTeamOdds?.moneyLine);
+          const draw=americanToDecimal(row.drawOdds?.moneyLine??row.drawOdds?.moneyline);
+          if(home&&away&&e.kind!=='hockey'&&draw){
+            picks.push({name:'Победа '+e.home.name, fair:home, source:provider, market:'1X2'});
+            picks.push({name:'Ничья',fair:draw,source:provider,market:'1X2'});
+            picks.push({name:'Победа '+e.away.name,fair:away,source:provider,market:'1X2'});
+          }else if(home&&away){
+            picks.push({name:'Победа '+e.home.name,fair:home,source:provider,market:'Победитель матча'});
+            picks.push({name:'Победа '+e.away.name,fair:away,source:provider,market:'Победитель матча'});
+          }
+          const total=Number(row.overUnder);
+          const over=americanToDecimal(row.overOdds),under=americanToDecimal(row.underOdds);
+          if(Number.isFinite(total)&&over&&under){
+            picks.push({name:'Тотал больше '+total,fair:over,source:provider,market:'Тотал'});
+            picks.push({name:'Тотал меньше '+total,fair:under,source:provider,market:'Тотал'});
+          }
+        }
+        if(picks.length)return picks;
+      }catch(_){}
     }
+    return [];
+  }
+  async function loadRecentForecast(e){
+    const list=$('forecast-body')?.querySelector('.minimal-picks');
+    if(list)list.innerHTML='<div class="analysis-loading"><span class="spinner"></span><b>Ищем актуальные букмекерские котировки…</b></div>';
+    const picks=await fetchRealMatchOdds(e);
+    if(state.activeForecast?.id!==e.id)return;
+    const unique=[];
+    for(const pick of picks){
+      if(pick.fair<=1.5||!Number.isFinite(pick.fair))continue;
+      if(unique.some(x=>x.name===pick.name&&x.market===pick.market))continue;
+      unique.push(pick);
+    }
+    // Never combine mutually exclusive outcomes from the same market in one forecast.
+    const selected=[];
+    for(const pick of unique){
+      if(selected.length===2)break;
+      if(selected.some(x=>x.market===pick.market))continue;
+      selected.push(pick);
+    }
+    if(selected.length)updateRecentForecast(e,{picks:selected.map(x=>({...x,source:x.source}))});
+    else if(list)list.innerHTML='<div class="analysis-empty">Для этого матча ESPN не предоставил актуальные букмекерские котировки. Расчётные коэффициенты вместо реальной линии не показываем.</div>';
   }
   function closeForecast(){
     const modal=$('forecast-modal');
