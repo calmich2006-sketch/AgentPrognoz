@@ -862,3 +862,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex="0"]:foc
  max-height:58px!important;opacity:1!important;visibility:visible!important;
  margin:0!important;padding:0!important;overflow:visible!important;
 }
+
+/* Favourite toggle: compact Apple-like star control */
+#forecast-body .save-forecast{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:0 17px;border:1px solid var(--line2);border-radius:13px;background:var(--panel2);color:var(--text);font-size:12px;font-weight:650;letter-spacing:.01em;transition:background .2s ease,border-color .2s ease,color .2s ease,transform .2s ease,box-shadow .2s ease}
+#forecast-body .save-forecast svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;transition:transform .22s ease,fill .22s ease}
+#forecast-body .save-forecast:hover{background:var(--panel3);border-color:var(--line2);transform:translateY(-1px)}
+#forecast-body .save-forecast:active{transform:scale(.97)}
+#forecast-body .save-forecast.is-saved{background:rgba(255,204,51,.10);border-color:rgba(255,204,51,.34);color:#f5c842;box-shadow:inset 0 1px 0 rgba(255,255,255,.035)}
+#forecast-body .save-forecast.is-saved svg{fill:#f5c842;stroke:#f5c842;transform:scale(1.04)}
+@media(prefers-reduced-motion:reduce){#forecast-body .save-forecast,#forecast-body .save-forecast svg{transition:none}}
