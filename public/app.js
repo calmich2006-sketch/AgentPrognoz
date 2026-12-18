@@ -136,10 +136,15 @@
   }
   async function fetchRecentTeamForm(e,team){
     if(!team?.id)return null;
+    const leaguePath=String(e.id||'').slice(0,String(e.id||'').lastIndexOf(':'));
+    if(!leaguePath)return null;
     for(const host of API_HOSTS)try{
-      const response=await fetch(host+'/'+e.id.split(':')[0]+'/teams/'+encodeURIComponent(team.id)+'/schedule',{headers:{Accept:'application/json'},cache:'no-store'});
-      if(!response.ok)throw new Error('HTTP '+response.status);
-      return recentTeamMetrics(await response.json(),team.id,new Date(e.date));
+      const url=host+'/'+leaguePath+'/teams/'+encodeURIComponent(team.id)+'/schedule';
+      const response=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'});
+      if(!response.ok)continue;
+      const payload=await response.json();
+      const metrics=recentTeamMetrics(payload,team.id,new Date(e.date));
+      if(metrics?.played)return metrics;
     }catch(_){}
     return null;
   }
@@ -205,14 +210,13 @@
     if(note)note.textContent='Модель: взвешенная форма последних матчей, атака и оборона соперников, домашнее преимущество. '+model.confidence+'. Котировки расчётные, не букмекерские.';
   }
   async function loadRecentForecast(e){
+    const note=$('forecast-body')?.querySelector('.minimal-picks-note');
+    if(note)note.textContent='Анализируем последние завершённые матчи обеих команд…';
     const [home,away]=await Promise.all([fetchRecentTeamForm(e,e.home),fetchRecentTeamForm(e,e.away)]);
     if(state.activeForecast?.id!==e.id)return;
     const model=modelWithRecentForm(e,home,away);
     if(model)updateRecentForecast(e,model);
-    else{
-      const note=$('forecast-body')?.querySelector('.minimal-picks-note');
-      if(note)note.textContent='Недостаточно исторических данных ESPN для персонального расчёта. Показана предварительная оценка; не рассматривайте её как надёжный сигнал.';
-    }
+    else if(note)note.textContent='ESPN не вернул достаточную историю обеих команд. Показана базовая оценка, а не персональный прогноз. Не используйте её как ставочный сигнал.';
   }
   function closeForecast(){
     const modal=$('forecast-modal');
@@ -317,7 +321,7 @@
       '<section class="minimal-picks" aria-label="Два прогноза">'+model.picks.slice(0,2).map((p,i)=>
         '<article class="minimal-pick"><div class="minimal-pick-copy"><span>ПРОГНОЗ 0'+(i+1)+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>КОЭФФИЦИЕНТ</small><strong>'+p.fair.toFixed(2)+'</strong></div></article>'
       ).join('')+'</section>'+
-      '<p class="minimal-picks-note">Коэффициенты рассчитаны моделью и не являются линией букмекера.</p>'+
+      '<p class="minimal-picks-note">'+(!e.live&&!e.completed?'Анализируем последние матчи команд и пересчитываем вероятности…':'Предварительная модельная оценка. Котировки не являются линией букмекера.')+'</p>'+
       '<button type="button" id="save-forecast" class="save-forecast '+(state.saved.some(x=>x.id===e.id)?'is-saved':'')+'">'+(state.saved.some(x=>x.id===e.id)?'✓ Сохранено':'＋ Сохранить матч')+'</button>';
     modal.hidden=false;
     modal.classList.remove('is-closing','is-open');
