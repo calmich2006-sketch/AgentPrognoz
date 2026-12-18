@@ -197,16 +197,20 @@
   }
   function americanToDecimal(value,decimal=false){
     if(value&&typeof value==='object'){
-      value=value.decimalOdds??value.decimal??value.moneyLine??value.moneyline??value.odds??value.value??value.displayValue??value.close?.odds??value.close?.value??value.current?.odds??value.current?.value;
+      const explicitDecimal=value.decimalOdds??value.decimal;
+      if(explicitDecimal!==undefined&&explicitDecimal!==null){value=explicitDecimal;decimal=true;}
+      else value=value.moneyLine??value.moneyline??value.odds??value.value??value.displayValue??value.close?.odds??value.close?.value??value.current?.odds??value.current?.value;
       if(value&&typeof value==='object')value=value.displayValue??value.value;
     }
     let raw=String(value??'').trim().replace(/[−–]/g,'-').replace(/,/g,'.');
-    if(!raw||/^(?:EVEN|EVS|PK|PICK)$/i.test(raw))return /^EVEN|EVS$/i.test(raw)?2:null;
-    raw=raw.replace(/^\+/,'');
+    if(!raw||/^(?:EVEN|EVS|PK|PICK)$/i.test(raw))return /^(?:EVEN|EVS)$/i.test(raw)?2:null;
     const n=Number(raw);
     if(!Number.isFinite(n)||n===0)return null;
-    const result=decimal||Math.abs(n)>0&&n>=1.01&&n<=20? n : n>0?1+n/100:1+100/Math.abs(n);
-    return Number.isFinite(result)&&result>1.01&&result<1000?result:null;
+    let result;
+    if(decimal||n>=1.01&&n<=20)result=n;
+    else if(n>0)result=1+n/100;
+    else result=1+100/Math.abs(n);
+    return Number.isFinite(result)&&result>=1.01&&result<1000?result:null;
   }
   function oddsValue(obj){
     if(!obj||typeof obj!=='object')return obj;
@@ -333,7 +337,12 @@
         const name=oddsName(x.name),market=oddsName(x.market);
         if(pick.family==='result'){
           const target=pick.name==='Победа хозяев'?'Победа '+e.home.name:pick.name==='Победа гостей'?'Победа '+e.away.name:'Ничья';
-          return name===oddsName(target);
+          if(name===oddsName(target))return true;
+          // Double-chance model selections (1X/X2) must only match an explicitly
+          // labelled double-chance market, never a single 1X2 outcome.
+          const doubleChance=pick.name.includes('(1X)')?['1x','home or draw','home/draw','double chance 1x']:
+            pick.name.includes('(X2)')?['x2','draw or away','draw/away','double chance x2']:[];
+          return doubleChance.some(alias=>name===oddsName(alias)||name.includes(oddsName(alias)))&&/double.?chance|двойной шанс|double chance/.test(market+' '+name);
         }
         if(isTotal){
           if(!name.startsWith(normalized))return false;
