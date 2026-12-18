@@ -364,7 +364,7 @@
         '<div class="forecast-match-footer"><span>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+'</span><span>'+(e.live?'LIVE':e.completed?'ЗАВЕРШЁН':'НАЧАЛО · '+timeText)+'</span></div>'+
       '</section>'+
       '<section class="minimal-picks" aria-label="Два прогноза">'+(!e.live&&!e.completed?
-        '<div class="analysis-loading"><span class="spinner"></span><b>Рассчитываем прогноз по статистике команд…</b></div>':
+        '<div class="analysis-loading"><span class="spinner"></span><b>Ищем актуальные букмекерские котировки…</b></div>':
         '<div class="analysis-empty">Для live и завершённых матчей предварительный прогноз не публикуется.</div>')+'</section>'+
       '<button type="button" id="save-forecast" class="save-forecast" aria-pressed="'+String(state.saved.some(x=>x.id===e.id))+'"></button>';
     modal.hidden=false;
