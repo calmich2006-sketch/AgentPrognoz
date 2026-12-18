@@ -175,7 +175,7 @@
     candidates.sort((x,y)=>y.probability-x.probability);
     const selected=[];
     for(const item of candidates){
-      if(selected.length===2)break;
+      if(selected.length===12)break;
       if(selected.some(x=>x.family===item.family))continue;
       const compatible=selected.every(chosen=>{
         let overlap=0;
@@ -306,24 +306,55 @@
     const cleanProvider=value=>{const name=String(value||'').trim();if(!name||/(consensus|accuscore|numberfire|teamrankings|projection|predict|model|espn analytics|unknown|not available)/i.test(name))return '';return name;};
     const odds=rawOdds.map(x=>({...x,source:cleanProvider(x.source)})).filter(x=>x.source&&Number.isFinite(Number(x.fair))&&Number(x.fair)>=1.01);
     const findOdds=pick=>{
-      let targetName='';
-      if(pick.family==='result'){if(pick.name==='Победа хозяев')targetName='Победа '+e.home.name;else if(pick.name==='Победа гостей')targetName='Победа '+e.away.name;else if(pick.name==='Ничья')targetName='Ничья';}
-      else if(pick.family==='total')targetName=pick.name;
-      if(!targetName)return null;
-      const matches=odds.filter(x=>oddsName(x.name)===oddsName(targetName));
+      const normalized=oddsName(pick.name);
+      const isTotal=pick.family==='total';
+      const isTeam=pick.family==='home-team'||pick.family==='away-team';
+      const teamName=pick.family==='home-team'?e.home.name:pick.family==='away-team'?e.away.name:'';
+      const lineMatch=pick.name.match(/(\\d+(?:\\.\\d+)?)/);
+      const targetLine=lineMatch?Number(lineMatch[1]):null;
+      const isOver=/больше|over/i.test(pick.name);
+      const isUnder=/меньше|under/i.test(pick.name);
+      const aliases=pick.family==='btts'
+        ? (pick.name.toLowerCase().includes('да')?['both teams to score - yes','both teams score - yes','btts yes','yes']:['both teams to score - no','both teams score - no','btts no','no'])
+        : [];
+      const matches=odds.filter(x=>{
+        const name=oddsName(x.name),market=oddsName(x.market);
+        if(pick.family==='result'){
+          const target=pick.name==='Победа хозяев'?'Победа '+e.home.name:pick.name==='Победа гостей'?'Победа '+e.away.name:'Ничья';
+          return name===oddsName(target);
+        }
+        if(isTotal){
+          if(!name.startsWith(normalized))return false;
+          return Number.isFinite(Number(x.line))&&targetLine!==null&&Math.abs(Number(x.line)-targetLine)<.001;
+        }
+        if(isTeam){
+          const team=oddsName(teamName);
+          const identifiesTeam=name.includes(team)||market.includes(team);
+          const identifiesTeamTotal=/team.?total|individual.?total|тотал.*команд|команд.*тотал/.test(market);
+          const direction=isOver?/over|больше/.test(name):isUnder?/under|меньше/.test(name):false;
+          const lineOk=targetLine===null||!Number.isFinite(Number(x.line))||Math.abs(Number(x.line)-targetLine)<.001;
+          return (identifiesTeam&&(/over|under|больше|меньше/.test(name)||identifiesTeamTotal)||identifiesTeamTotal&&direction)&&lineOk;
+        }
+        if(pick.family==='btts')return aliases.some(alias=>name===oddsName(alias)||name.includes(oddsName(alias)))||(/both teams to score|обе команды забьют|btts/.test(market)&&aliases.some(alias=>name.includes(oddsName(alias))));
+        return false;
+      }).filter(x=>Number(x.fair)>=1.5);
       if(!matches.length)return null;
-      const sorted=matches.slice().sort((x,y)=>x.fair-y.fair);
-      return sorted[Math.floor((sorted.length-1)/2)];
+      matches.sort((a,b)=>((pick.probability*b.fair)-1)-((pick.probability*a.fair)-1));
+      return matches[0];
     };
     const selected=[];
     for(const expertPick of expertModel.picks){
       const quote=findOdds(expertPick);
       if(!quote)continue;
-      selected.push({...quote,expertProbability:expertPick.probability,edge:(expertPick.probability*quote.fair)-1,realOdds:true});
-      if(selected.length===2)break;
+      const edge=(expertPick.probability*quote.fair)-1;
+      if(edge<=0)continue;
+      if(selected.some(x=>oddsName(x.name)===oddsName(quote.name)&&String(x.line??'')===String(quote.line??'')))continue;
+      selected.push({...quote,expertProbability:expertPick.probability,edge,realOdds:true});
     }
-    if(!selected.length){
-      if(list)list.innerHTML='<div class="analysis-empty">В фиде нет подтверждённой букмекерской линии для выбранных исходов. Коэффициенты не подменяем расчётными.</div>';
+    selected.sort((a,b)=>b.edge-a.edge);
+    selected.splice(2);
+    if(selected.length<2){
+      if(list)list.innerHTML='<div class="analysis-empty">Для этого матча фид не предоставил две подходящие котировки от названных букмекеров с коэффициентом от 1.50. Расчётными числами реальные линии не заменяем.</div>';
       return;
     }
     updateRecentForecast(e,{picks:selected,confidence:expertModel.confidence});
