@@ -265,7 +265,7 @@
               picks.push({name:'Победа '+e.home.name,fair:home,source:provider,market:'1X2'});
               picks.push({name:'Ничья',fair:draw,source:provider,market:'1X2'});
               picks.push({name:'Победа '+e.away.name,fair:away,source:provider,market:'1X2'});
-            }else if(home&&away){
+            }else if(home&&away&&e.kind==='hockey'){
               picks.push({name:'Победа '+e.home.name,fair:home,source:provider,market:'Победитель матча'});
               picks.push({name:'Победа '+e.away.name,fair:away,source:provider,market:'Победитель матча'});
             }
@@ -300,7 +300,7 @@
     }
     const cleanProvider=value=>{
       const name=String(value||'').trim();
-      if(!name||/(consensus|accuscore|numberfire|teamrankings|projection|predict|model|espn analytics)/i.test(name))return '';
+      if(!name||/(consensus|accuscore|numberfire|teamrankings|projection|predict|model|espn)/i.test(name))return '';
       return name;
     };
     const odds=rawOdds.map(x=>({...x,source:cleanProvider(x.source)}))
