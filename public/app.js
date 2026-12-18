@@ -193,7 +193,7 @@
     if(!model||state.activeForecast?.id!==e.id)return;
     const list=$('forecast-body')?.querySelector('.minimal-picks');if(!list)return;
     if(!model.picks.length){list.innerHTML='<div class="analysis-empty">Нет подходящих экспертных исходов для этого матча.</div>';return;}
-    list.innerHTML=model.picks.slice(0,2).map(p=>'<article class="minimal-pick"><div class="minimal-pick-copy"><span>'+esc(p.source||'ПРОГНОЗ МОДЕЛИ')+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>БУКМЕКЕРСКИЙ КОЭФФИЦИЕНТ</small><strong>'+(p.realOdds&&Number.isFinite(Number(p.fair))?Number(p.fair).toFixed(2):'—')+'</strong></div></article>').join('');
+    list.innerHTML=model.picks.slice(0,2).map(p=>'<article class="minimal-pick"><div class="minimal-pick-copy"><span>'+esc(p.source||'ПРОГНОЗ МОДЕЛИ')+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>'+(p.realOdds?'КОЭФФИЦИЕНТ БУКМЕКЕРА':'НЕТ ПОДТВЕРЖДЁННОЙ ЛИНИИ')+'</small><strong>'+(p.realOdds&&Number.isFinite(Number(p.fair))?Number(p.fair).toFixed(2):'—')+'</strong></div></article>').join('');
   }
   function americanToDecimal(value,decimal=false){
     if(value&&typeof value==='object'){
@@ -353,8 +353,8 @@
           const identifiesTeam=name.includes(team)||market.includes(team);
           const identifiesTeamTotal=/team.?total|individual.?total|тотал.*команд|команд.*тотал/.test(market);
           const direction=isOver?/over|больше/.test(name):isUnder?/under|меньше/.test(name):false;
-          const lineOk=targetLine===null||!Number.isFinite(Number(x.line))||Math.abs(Number(x.line)-targetLine)<.001;
-          return (identifiesTeam&&(/over|under|больше|меньше/.test(name)||identifiesTeamTotal)||identifiesTeamTotal&&direction)&&lineOk;
+          const lineOk=targetLine!==null&&Number.isFinite(Number(x.line))&&Math.abs(Number(x.line)-targetLine)<.001;
+          return (identifiesTeam||identifiesTeamTotal)&&direction&&lineOk;
         }
         if(pick.family==='btts')return aliases.some(alias=>name===oddsName(alias)||name.includes(oddsName(alias)))||(/both teams to score|обе команды забьют|btts/.test(market)&&aliases.some(alias=>name.includes(oddsName(alias))));
         return false;
@@ -364,18 +364,23 @@
       return matches[0];
     };
     const selected=[];
+    const modelOnly=[];
     for(const expertPick of expertModel.picks){
       const quote=findOdds(expertPick);
       if(quote){
         const edge=(expertPick.probability*quote.fair)-1;
         if(edge>0&&!selected.some(x=>oddsName(x.name)===oddsName(quote.name)&&String(x.line??'')===String(quote.line??''))){
           selected.push({...quote,expertProbability:expertPick.probability,edge,realOdds:true});
-          continue;
         }
       }
-      // Keep the prediction visible even when the odds feed has no matching line.
-      selected.push({...expertPick,source:'ПРОГНОЗ МОДЕЛИ',realOdds:false});
+      if(!modelOnly.some(x=>oddsName(x.name)===oddsName(expertPick.name)))modelOnly.push({...expertPick,source:'ПРОГНОЗ МОДЕЛИ',realOdds:false});
       if(selected.length===2)break;
+    }
+    // Real bookmaker selections always take priority. Fill any remaining slots
+    // with clearly labelled model-only picks; never present model fair odds as bookmaker prices.
+    for(const pick of modelOnly){
+      if(selected.length===2)break;
+      if(!selected.some(x=>oddsName(x.name)===oddsName(pick.name)))selected.push(pick);
     }
     updateRecentForecast(e,{picks:selected.slice(0,2),confidence:expertModel.confidence});
   }
