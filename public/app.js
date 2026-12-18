@@ -194,93 +194,113 @@
     const list=$('forecast-body')?.querySelector('.minimal-picks');
     if(!list)return;
     if(!model.picks.length){
-      list.innerHTML='<div class="analysis-empty">Нет достаточно вероятных исходов с расчётным коэффициентом строго выше 1.50. Модель не будет искусственно подбирать ставки.</div>';
+      list.innerHTML='<div class="analysis-empty">В открытом спортивном фиде нет подтверждённых котировок на этот матч. Расчётные цены не подставляем.</div>';
     }else{
       list.innerHTML=model.picks.map((p,i)=>
         '<article class="minimal-pick"><div class="minimal-pick-copy"><span>'+esc(p.source||(p.realOdds?'БУКМЕКЕРСКАЯ ЛИНИЯ':'РАСЧЁТ МОДЕЛИ'))+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>'+(p.realOdds?'КОЭФФИЦИЕНТ БУКМЕКЕРА':'БУКМЕКЕРСКАЯ ЛИНИЯ НЕДОСТУПНА')+'</small><strong>'+(p.realOdds&&Number.isFinite(Number(p.fair))?Number(p.fair).toFixed(2):'—')+'</strong></div></article>'
       ).join('');
     }
   }
-  function americanToDecimal(value){
-    const n=Number(value);
+  function americanToDecimal(value,decimal=false){
+    if(value&&typeof value==='object'){
+      value=value.decimalOdds??value.decimal??value.moneyLine??value.moneyline??value.odds??value.value??value.displayValue??value.close?.odds??value.close?.value??value.current?.odds??value.current?.value;
+      if(value&&typeof value==='object')value=value.displayValue??value.value;
+    }
+    let raw=String(value??'').trim().replace(/[−–]/g,'-').replace(/,/g,'.');
+    if(!raw||/^(?:EVEN|EVS|PK|PICK)$/i.test(raw))return /^EVEN|EVS$/i.test(raw)?2:null;
+    raw=raw.replace(/^\+/,'');
+    const n=Number(raw);
     if(!Number.isFinite(n)||n===0)return null;
-    return n>0?1+n/100:1+100/Math.abs(n);
+    const result=decimal||Math.abs(n)>0&&n>=1.01&&n<=20? n : n>0?1+n/100:1+100/Math.abs(n);
+    return Number.isFinite(result)&&result>1.01&&result<1000?result:null;
   }
+  function oddsValue(obj){
+    if(!obj||typeof obj!=='object')return obj;
+    return obj.decimalOdds??obj.decimal??obj.moneyLine??obj.moneyline??obj.odds??obj.value??obj.displayValue??obj.close?.odds??obj.close?.value??obj.current?.odds??obj.current?.value;
+  }
+  function oddsName(value){return String(value||'').trim().toLocaleLowerCase('ru-RU').replace(/ё/g,'е').replace(/\s+/g,' ');}
   async function fetchRealMatchOdds(e){
     const leaguePath=String(e.id||'').slice(0,String(e.id||'').lastIndexOf(':'));
     if(!leaguePath||!e.rawId)return [];
-    for(const host of API_HOSTS){
-      try{
-        const url=host+'/'+leaguePath+'/summary?event='+encodeURIComponent(e.rawId)+'&enable=odds';
-        const response=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'});
-        if(!response.ok)continue;
-        const data=await response.json();
-        const rows=Array.isArray(data.pickcenter)?data.pickcenter:[];
-        const picks=[];
-        for(const row of rows){
-          const provider=row.provider?.name||'Линия из фида ESPN';
-          const home=americanToDecimal(row.homeTeamOdds?.moneyLine);
-          const away=americanToDecimal(row.awayTeamOdds?.moneyLine);
-          const draw=americanToDecimal(row.drawOdds?.moneyLine??row.drawOdds?.moneyline);
-          if(home&&away&&e.kind!=='hockey'&&draw){
-            picks.push({name:'Победа '+e.home.name, fair:home, source:provider, market:'1X2'});
-            picks.push({name:'Ничья',fair:draw,source:provider,market:'1X2'});
-            picks.push({name:'Победа '+e.away.name,fair:away,source:provider,market:'1X2'});
-          }else if(home&&away&&e.kind==='hockey'){
-            picks.push({name:'Победа '+e.home.name,fair:home,source:provider,market:'Победитель матча'});
-            picks.push({name:'Победа '+e.away.name,fair:away,source:provider,market:'Победитель матча'});
-          }
-          const total=Number(row.overUnder);
-          const over=americanToDecimal(row.overOdds),under=americanToDecimal(row.underOdds);
-          if(Number.isFinite(total)&&over&&under){
-            picks.push({name:'Тотал больше '+total,fair:over,source:provider,market:'Тотал'});
-            picks.push({name:'Тотал меньше '+total,fair:under,source:provider,market:'Тотал'});
-          }
+    const picks=[];
+    const add=(name,value,source,market,line)=>{
+      const price=americanToDecimal(value,Boolean(value&&typeof value==='object'&&(value.decimalOdds||value.decimal)));
+      if(price)picks.push({name,fair:price,source:source||'Котировка из спортивного фида',market,line});
+    };
+    const parseRows=rows=>{
+      for(const row of rows||[]){
+        const provider=row.provider?.name||row.providerName||row.bookmaker?.name||'Котировка из спортивного фида';
+        const home=row.homeTeamOdds||row.homeOdds||row.home||{};
+        const away=row.awayTeamOdds||row.awayOdds||row.away||{};
+        const draw=row.drawOdds||row.tieOdds||row.draw||{};
+        const homePrice=home.moneyLine??home.moneyline??home.odds??home.decimalOdds??home;
+        const awayPrice=away.moneyLine??away.moneyline??away.odds??away.decimalOdds??away;
+        const drawPrice=draw.moneyLine??draw.moneyline??draw.odds??draw.decimalOdds??draw;
+        if(e.kind!=='hockey'){
+          add('Победа '+e.home.name,homePrice,provider,'1X2');
+          add('Ничья',drawPrice,provider,'1X2');
+          add('Победа '+e.away.name,awayPrice,provider,'1X2');
+        }else{
+          add('Победа '+e.home.name,homePrice,provider,'Победитель матча');
+          add('Победа '+e.away.name,awayPrice,provider,'Победитель матча');
         }
-        if(picks.length)return picks;
-      }catch(_){}
-    }
-    // The summary feed may omit pickcenter for some competitions.
-    // Try ESPN's public Core odds endpoint and resolve its lazy provider refs.
-    try{
-      const parts=leaguePath.split('/');
-      if(parts.length===2){
-        const core='https://sports.core.api.espn.com/v2/sports/'+parts[0]+'/leagues/'+parts[1]+'/events/'+encodeURIComponent(e.rawId)+'/competitions/'+encodeURIComponent(e.rawId)+'/odds?limit=10';
-        const response=await fetch(core,{headers:{Accept:'application/json'},cache:'no-store'});
-        if(response.ok){
-          const payload=await response.json();
-          const items=Array.isArray(payload.items)?payload.items:[];
-          const resolved=await Promise.all(items.slice(0,8).map(async item=>{
-            if(item.provider)return item;
-            if(!item.$ref)return null;
-            try{const ref=await fetch(item.$ref.replace(/^http:/,'https:'),{headers:{Accept:'application/json'},cache:'no-store'});return ref.ok?await ref.json():null;}catch(_){return null;}
-          }));
-          const picks=[];
-          for(const row of resolved.filter(Boolean)){
-            const provider=row.provider?.name||'Линия из фида ESPN';
-            const home=americanToDecimal(row.homeTeamOdds?.moneyLine);
-            const away=americanToDecimal(row.awayTeamOdds?.moneyLine);
-            const draw=americanToDecimal(row.drawOdds?.moneyLine??row.drawOdds?.moneyline);
-            if(home&&away&&e.kind!=='hockey'&&draw){
-              picks.push({name:'Победа '+e.home.name,fair:home,source:provider,market:'1X2'});
-              picks.push({name:'Ничья',fair:draw,source:provider,market:'1X2'});
-              picks.push({name:'Победа '+e.away.name,fair:away,source:provider,market:'1X2'});
-            }else if(home&&away&&e.kind==='hockey'){
-              picks.push({name:'Победа '+e.home.name,fair:home,source:provider,market:'Победитель матча'});
-              picks.push({name:'Победа '+e.away.name,fair:away,source:provider,market:'Победитель матча'});
-            }
-            const total=Number(row.overUnder);
-            const over=americanToDecimal(row.overOdds),under=americanToDecimal(row.underOdds);
-            if(Number.isFinite(total)&&over&&under){
-              picks.push({name:'Тотал больше '+total,fair:over,source:provider,market:'Тотал'});
-              picks.push({name:'Тотал меньше '+total,fair:under,source:provider,market:'Тотал'});
-            }
+        const total=Number(row.overUnder??row.total?.line??row.total);
+        const over=row.overOdds??row.over?.odds??row.over?.price??row.over;
+        const under=row.underOdds??row.under?.odds??row.under?.price??row.under;
+        if(Number.isFinite(total)){
+          add('Тотал больше '+total,over,provider,'Тотал',total);
+          add('Тотал меньше '+total,under,provider,'Тотал',total);
+        }
+        const markets=Array.isArray(row.markets)?row.markets:[];
+        for(const market of markets){
+          const marketName=String(market.name||market.type||'').toLowerCase();
+          for(const outcome of market.outcomes||market.selections||[]){
+            const label=outcome.name||outcome.label||outcome.description;
+            const price=outcome.price??outcome.odds??outcome.decimalOdds;
+            if(!label)continue;
+            const name=String(label).toLowerCase().includes('over')?'Тотал больше '+(outcome.point??market.point??''):
+              String(label).toLowerCase().includes('under')?'Тотал меньше '+(outcome.point??market.point??''):
+              label;
+            add(name,price,provider,marketName,outcome.point??market.point);
           }
-          if(picks.length)return picks;
         }
       }
-    }catch(_){}
-    return [];
+    };
+    for(const host of API_HOSTS){
+      try{
+        const response=await fetch(host+'/'+leaguePath+'/summary?event='+encodeURIComponent(e.rawId)+'&enable=odds',{headers:{Accept:'application/json'},cache:'no-store'});
+        if(!response.ok)continue;
+        const data=await response.json();
+        parseRows(data.pickcenter);
+        if(picks.length)break;
+      }catch(_){}
+    }
+    if(!picks.length){
+      try{
+        const parts=leaguePath.split('/');
+        if(parts.length===2){
+          const core='https://sports.core.api.espn.com/v2/sports/'+parts[0]+'/leagues/'+parts[1]+'/events/'+encodeURIComponent(e.rawId)+'/competitions/'+encodeURIComponent(e.rawId)+'/odds?limit=20';
+          const response=await fetch(core,{headers:{Accept:'application/json'},cache:'no-store'});
+          if(response.ok){
+            const payload=await response.json();
+            const resolved=await Promise.all((payload.items||[]).slice(0,15).map(async item=>{
+              if(item.$ref){try{const r=await fetch(item.$ref.replace(/^http:/,'https:'),{headers:{Accept:'application/json'},cache:'no-store'});return r.ok?await r.json():item;}catch(_){return item;}}
+              return item;
+            }));
+            parseRows(resolved);
+          }
+        }
+      }catch(_){}
+    }
+    const unique=new Map();
+    for(const quote of picks){
+      const key=oddsName(quote.name)+'|'+String(quote.line??'');
+      const old=unique.get(key);
+      // For a given outcome keep the shortest available price, reducing the
+      // risk of displaying a stale outlier from an alternate provider.
+      if(!old||quote.fair<old.fair)unique.set(key,quote);
+    }
+    return [...unique.values()];
   }
   async function loadRecentForecast(e){
     const list=$('forecast-body')?.querySelector('.minimal-picks');
@@ -309,56 +329,34 @@
 
     const cleanProvider=value=>{
       const name=String(value||'').trim();
-      // ESPN is the delivery feed, not necessarily the bookmaker. Keep valid
-      // quotes even when ESPN omits the separate provider name.
       if(/(consensus|accuscore|numberfire|teamrankings|projection|predict|model)/i.test(name))return '';
-      return name||'Линия из спортивного фида';
+      return name||'Котировка из спортивного фида';
     };
     const odds=rawOdds.map(x=>({...x,source:cleanProvider(x.source)}))
       .filter(x=>x.source&&Number.isFinite(Number(x.fair))&&Number(x.fair)>1.01);
-    const findOdds=pick=>{
-      const names=[];
-      if(pick.family==='result'){
-        if(pick.name==='Победа хозяев')names.push('Победа '+e.home.name);
-        else if(pick.name==='Победа гостей')names.push('Победа '+e.away.name);
-        else if(pick.name==='Ничья')names.push('Ничья');
-        else if(pick.name.includes('(1X)'))names.push('Победа '+e.home.name+' или ничья (1X)');
-        else if(pick.name.includes('(X2)'))names.push('Победа '+e.away.name+' или ничья (X2)');
-      }else if(pick.family==='total'){
-        names.push(pick.name);
-      }
-      const matches=odds.filter(x=>names.includes(x.name));
-      return matches.sort((a,b)=>b.fair-a.fair)[0]||null;
+    const matchingQuote=pick=>{
+      const wanted=oddsName(pick.name);
+      const matches=odds.filter(q=>oddsName(q.name)===wanted);
+      return matches.sort((x,y)=>x.fair-y.fair)[0]||null;
     };
     const selected=[];
-    for(const expertPick of expertModel.picks){
-      const quote=findOdds(expertPick);
-      selected.push({
-        name:expertPick.name,
-        fair:quote?.fair??null,
-        source:quote?.source??'НЕТ ПОДТВЕРЖДЁННОЙ КОТИРОВКИ',
-        expertProbability:expertPick.probability??expertPick.prob,
-        realOdds:Boolean(quote)
-      });
+    // Show only prices that belong to the exact same market and outcome.
+    // Never attach a 1X2 price to double chance or a different totals line.
+    for(const expertPick of expertModel.picks||[]){
+      const quote=matchingQuote(expertPick);
+      if(!quote)continue;
+      if(selected.some(x=>oddsName(x.name)===oddsName(quote.name)))continue;
+      selected.push({name:quote.name,fair:quote.fair,source:quote.source,expertProbability:expertPick.probability??expertPick.prob,realOdds:true});
       if(selected.length===2)break;
     }
     if(selected.length<2){
-      const backup=buildForecast(e).picks;
-      for(const pick of backup){
+      const ranked=odds.slice().sort((x,y)=>x.fair-y.fair);
+      for(const quote of ranked){
         if(selected.length===2)break;
-        if(selected.some(x=>x.name===pick.name))continue;
-        const quote=findOdds(pick);
-        selected.push({
-          name:pick.name,
-          fair:quote?.fair??null,
-          source:quote?.source??'РАСЧЁТ МОДЕЛИ · БУКМЕКЕРСКОЙ ЛИНИИ НЕТ',
-          expertProbability:pick.prob,
-          realOdds:Boolean(quote)
-        });
+        if(selected.some(x=>oddsName(x.name)===oddsName(quote.name)))continue;
+        selected.push({name:quote.name,fair:quote.fair,source:quote.source,realOdds:true});
       }
     }
-    // Always show two model-selected outcomes; real sportsbook prices replace
-    // estimates only when an actual matching market/provider quote exists.
     updateRecentForecast(e,{picks:selected,confidence:expertModel.confidence,usedFallback});
   }
   function closeForecast(){
