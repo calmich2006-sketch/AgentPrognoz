@@ -1932,13 +1932,28 @@ function startShootout(team){
  const stadium=new Image();
  stadium.onload=()=>{if(cv.isConnected)resize()};
  stadium.src=getComputedStyle(document.documentElement).getPropertyValue('--stadium').trim().slice(5,-2);
- let pace=600,windup=1500;
+ let pace=600,keeper=0,height=1,spin=0,force=.7,windup=3000;
+ const mask=document.createElement('canvas'),mc=mask.getContext('2d',{willReadFrequently:true});
+ const power=()=>1-Math.abs(1-time%1700/850);
+ const arc=(f,bend)=>4*f*(1-f)*bend;
+ function touchBall(p){
+  const [x,y]=project(...target),radius=.115*s*r,n=Math.ceil(radius)+2;
+  mask.width=mask.height=n*2;
+  mc.setTransform(r,0,0,r,n-x*r,n-y*r);
+  player(p,mc);
+  const alpha=mc.getImageData(0,0,n*2,n*2).data;
+  for(let j=0;j<n*2;j++)for(let i=0;i<n*2;i++)
+   if((i+.5-n)**2+(j+.5-n)**2<=radius**2&&alpha[(j*n*2+i)*4+3]>100)return true;
+  return false;
+ }
+ function pose(){return dive?Math.sin(clamp((flight-.12)/.84,0,1)*Math.PI/2):0}
+
  function resize(){
-  drag=aim=null;
+  drag=null;if(phase==='aim')aim=null;
   w=cv.clientWidth;h=cv.clientHeight;r=Math.min(2,devicePixelRatio||1);
   cv.width=bg.width=Math.round(w*r);cv.height=bg.height=Math.round(h*r);
   ctx.setTransform(r,0,0,r,0,0);
-  s=Math.min(w/8.65,h/15);base=h*.49;ballY=project(0,.11,11)[1];
+  s=Math.min(w/9.45,h/16.3);base=h*.505;ballY=project(0,.11,11)[1];
   const c=bg.getContext('2d');c.scale(r,r);
   c.fillStyle=gradient(c,0,base,'#090e19','#1e2c43','#52617b');c.fillRect(0,0,w,h);
   const turf=base-.38*s;
@@ -1975,34 +1990,49 @@ function startShootout(team){
    line(c,project(-3.66,y,-1.7),project(3.66,y,-1.7),.7,mesh);
    for(const a of [-3.66,3.66])line(c,project(a,y,-1.7),project(a,y),.7,mesh);
   }
-  for(const a of [-3.66,3.66])line(c,project(a,0),project(a,2.44),s*.105,'#f8f6e8');
-  line(c,project(-3.71,2.44),project(3.71,2.44),s*.11,'white');
+  for(const side of [-3.66,3.66]){
+   for(let j=1;j<8;j++)line(c,project(side,0,-1.7*j/8),project(side,2.44,-1.7*j/8),.6,mesh);
+   line(c,project(side,0),project(side*.81,0,3.1),s*.1,'#051c234d');
+   const X=project(side,0)[0],metal=c.createLinearGradient(X-s*.065,0,X+s*.065,0);
+   metal.addColorStop(0,'#8596a7');metal.addColorStop(.38,'white');metal.addColorStop(1,'#b3c4cf');
+   line(c,project(side,0),project(side,2.44),s*.13,metal);
+  }
+  const top=base-2.44*s;
+  line(c,project(-3.72,2.44),project(3.72,2.44),s*.13,gradient(c,top-.065*s,top+.065*s,'white','#e9eef0','#7e94a5'));
  }
- function player(p){
-  const u=dive?.[0]||0,v=dive?.[1]??1,side=Math.sign(u),stretch=Math.min(1,Math.abs(u)/2.4)*p;
-  const x=.14*Math.sin(clock/370)*(1-p)+u*.68*p,y=1+(v-1)*p*.72+.18*Math.sin(p*Math.PI)+.025*Math.sin(clock/240);
-  const [X,Y,k]=project(x,y,.23),c=ctx;
-  dot(c,X,base+2,k*(.57+stretch*.44),'#0005',.16);
+ function player(p,c=ctx){
+  const u=dive?.[0]||0,v=dive?.[1]??1,side=Math.sign(u),stretch=Math.min(1,Math.abs(u)/1.8)*p;
+  const x=turn?keeper:.14*Math.sin(clock/370)*(1-p)+u*.73*p;
+  const y=turn?1+Math.min(0,height-1)*.48:1+(v-1)*p*.83+.18*Math.sin(p*Math.PI)+.025*Math.sin(clock/240);
+  const [X,Y,k]=project(x,y,0);
+  if(c===ctx){
+   dot(c,X,base+2,k*(.57+stretch*.44),'#0005',.16);
+   if(turn&&phase==='ready'){
+    line(c,[X-.46*k,base+8],[X+.46*k,base+8],3,'#ffdea4');
+   }
+  }
   c.save();c.translate(X,Y);c.rotate(side*stretch*1.22);c.scale(k,-k);c.lineCap='round';
   const kit=turn?'#f1a034':'#36cbd9';
   line(c,[0,.36],[0,.58],.145,'#b37754');
   for(const a of [-1,1]){
-   const knee=[a*.29,-.45],foot=[a*(.36-stretch*.2),-.94+stretch*.25];
+   const knee=[a*(.29+Math.max(0,1-height)*.19),-.45*y],foot=[a*(.36-stretch*.2),turn?.06-y:-.94+stretch*.25];
    line(c,[a*.12,-.14],knee,.2,'#192131');line(c,knee,foot,.135,kit);line(c,knee,[a*.3,-.56],.145,'#273145');line(c,foot,[foot[0]+a*.12,foot[1]],.11,'#10141c');
-   const elbow=[a*.39,.16+p*.31],hand=[a*(.59-p*.34),.03+p*(.89+stretch*.32)];
+   const lift=turn?height-y:0,elbow=[a*.39,.16+p*.31+lift*.43],hand=[a*(.59-p*.34-Math.max(0,lift)*.33),.03+p*(.89+stretch*.32)+lift];
    line(c,[a*.19,.39],elbow,.14,kit);line(c,elbow,hand,.12,kit);line(c,[a*.19,.39],[a*.33,.26+p*.18],.035,'#ffffffaa');
    dot(c,...hand,.115,'#182036',1.22);dot(c,...hand,.091,'#fff6dd',1.22);
   }
-  c.fillStyle=gradient(c,-.2,.46,'#172337',kit,kit);c.beginPath();c.moveTo(-.17,-.2);c.lineTo(-.25,.44);c.lineTo(.25,.44);c.lineTo(.17,-.2);c.fill();
+  const jersey=c.createLinearGradient(-.25,0,.25,0);
+  ['#172337',kit,kit,'#1b3043'].forEach((col,i)=>jersey.addColorStop(i/3,col));
+  c.fillStyle=jersey;c.beginPath();c.moveTo(-.17,-.2);c.lineTo(-.25,.44);c.lineTo(.25,.44);c.lineTo(.17,-.2);c.fill();
   line(c,[-.12,.43],[0,.34],.04,'#1c2231');line(c,[0,.34],[.12,.43],.04,'#1c2231');
-  line(c,[0,.1],[0,.32],.045,'white');dot(c,0,.62,.139,'#b67b53',1.22);dot(c,0,.72,.14,'#291e20',.65);
+  line(c,[0,.1],[0,.32],.045,'white');dot(c,0,.62,.139,gradient(c,.46,.74,'#673c28','#d89e71','#925231'),1.22);dot(c,0,.72,.14,'#291e20',.65);
   if(!turn){for(const a of [-1,1])dot(c,a*.055,.625,.018,'#231719');line(c,[-.035,.55],[.035,.55],.012,'#643624')}
   c.restore();
  }
  function ball(x,y,z){
   const [X,Y,k]=project(x,y,z),R=(.115+.038*z/11)*k,c=ctx;
   dot(c,X,project(x,0,z)[1],R*1.3,'#0006',.32);
-  c.save();c.translate(X,Y);c.rotate(flight*12);c.scale(R,R);
+  c.save();c.translate(X,Y);c.rotate(flight*(10+spin*9));c.scale(R,R);
   const g=c.createRadialGradient(-.36,-.45,.1,0,0,1);g.addColorStop(0,'white');g.addColorStop(1,'#a5afbf');
   dot(c,0,0,1,g);
   function patch(cx,cy,rad,angle){
@@ -2026,34 +2056,33 @@ function startShootout(team){
  function cue(title,hint){find('.cue').innerHTML='<b>'+title+'</b>'+hint}
  function reset(){
   time=flight=0;drag=aim=dive=target=null;phase=turn?'ready':'aim';hud();
-  windup=1150+rand()*650;
-  if(turn)cue('Вы в воротах','После удара смахните в сторону мяча');
-  else cue('Ваш удар','Потяните вверх для прицела и отпустите');
+  spin=keeper=0;height=1;force=.7;
+  if(turn){
+   target=[(rand()<.5?-1:1)*(.35+rand()*3.05),.28+rand()*1.85];
+   cue('Вы в воротах','Свет — подсказка. Ведите вратаря к мячу');
+  }else cue('1 / 2 · Прицел','Выберите точку в воротах свайпом или касанием');
  }
  function kick(){
   if(turn){
-   pace=510+rand()*105;
-   target=[(rand()<.5?-1:1)*(rand()<.16?.3+rand():2.05+rand()*1.42),rand()<.5?.22+rand()*.63:1.55+rand()*.71];
+   pace=540;spin=(rand()-.5)*.8;
   }else{
-   pace=455;
-   // Commit based on previous shots only, never the active aim.
+   force=power();
+   pace=690-295*force;
+   const error=Math.max(0,Math.abs(force-.72)-.085);
+   target=[aim[0]+spin*.27+(rand()-.5)*error*2,Math.max(.115,aim[1]+(force-.72)*(force>.81?2.45:1.55)+(rand()-.5)*error)];
    const last=history[history.length-1];
    const predict=last&&rand()<(history.length>1&&Math.sign(history[history.length-2][0])===Math.sign(last[0])?.93:.67);
    dive=predict?[clamp(last[0],-2.88,2.88),clamp(last[1],.54,1.85)]:
     [(rand()<.5?-1:1)*(rand()<.18?0:1.65+rand()*1.32),.58+rand()*1.29];
    history.push(target);if(history.length>4)history.shift();
   }
-  phase='flight';time=0;aim=null;if(!turn)drag=null;
-  if(turn&&drag){drag[0]=drag[3];drag[1]=drag[4]}
-  cue(turn?'Отбивайте!':'Удар','');
+  phase='flight';time=0;aim=drag=null;
+  cue(turn?'Позиция зафиксирована':'Удар','');
  }
- let reaction=0;
  function resolve(){
   const [x,y]=target;
   const miss=Math.abs(x)>3.55||y>2.33;
-  const reach=turn?clamp((1-reaction)/.27,0,1):1;const hand=dive?[dive[0]*reach,1+(dive[1]-1)*reach]:[0,1];
-  const bodyHit=Math.abs(x-hand[0]*.52)<.49&&Math.abs(y-(.96+(hand[1]-1)*.45))<.68;
-  const saved=!miss&&(bodyHit||(Math.hypot((x-hand[0])/1.18,(y-hand[1])/.98)<1||(!dive&&Math.abs(x)<.57&&y<1.88)));
+  const saved=!miss&&touchBall(pose());
   outcome=miss?'Мимо':saved?'Сейв':'Гол';
   const goal=!miss&&!saved;
   if(goal)scores[turn]++;
@@ -2070,14 +2099,14 @@ function startShootout(team){
  }
  let finalText;
  function modal(end){
-  paused=true;cancelAnimationFrame(raf);drag=aim=null;
+  paused=true;cancelAnimationFrame(raf);drag=null;if(phase==='aim')aim=null;
   overlay.hidden=false;
   overlay.innerHTML='<section><h2>'+(end?finalText[0]:'Пауза')+'</h2>'+(end?finalText[1]+'<p>Баланс · '+credits()+'</p>':'При выходе серия прервётся')+'<button data-g="'+(end?'again':'resume')+'">'+(end?'Ещё серия':'Продолжить')+'</button><button data-g="exit">В профиль</button></section>';
  }
  function frame(now){
   if(paused)return;
-  const dt=prev?Math.min(50,now-prev):0;prev=now;time+=dt;clock+=dt;
-  if(phase==='ready'&&time>windup)kick();
+  const dt=prev?now-prev:0;prev=now;time+=phase==='ready'||phase==='power'?dt:Math.min(50,dt);clock+=dt;
+  if(phase==='ready'&&time>=windup)kick();
   if(phase==='flight'){
    flight=Math.min(1,time/pace);
    if(flight===1)resolve();
@@ -2087,28 +2116,45 @@ function startShootout(team){
    turn=1-turn;reset();
   }
   ctx.drawImage(bg,0,0,w,h);
-  const p=dive?Math.min(1,Math.max(0,(flight-(turn?reaction:.12))/(turn?.27:.84))):0;
-  player(Math.sin(p*Math.PI/2));
+  player(pose());
+  ctx.save();ctx.textAlign='center';ctx.font='bold 14px Manrope, sans-serif';
   if(phase==='ready'){
-   line(ctx,[w*.32,h*.67],[w*.68,h*.67],3,'#ffffff40');
-   line(ctx,[w*.32,h*.67],[w*(.32+.36*time/windup),h*.67],3,'#f8d2a4');
+   const left=(windup-time)/1000;
+   ctx.fillStyle='#ffdeaa';ctx.fillText('Позиция  ·  '+left.toFixed(1)+' с',w/2,base-3.18*s);
+   line(ctx,[w*.26,base-2.88*s],[w*.74,base-2.88*s],4,'#ffffff40');
+   line(ctx,[w*.26,base-2.88*s],[w*(.26+.48*left/3),base-2.88*s],4,'#f8d2a4');
+   const [X,Y]=project(target[0]+.37*Math.sin(4*left),target[1]+.28*Math.cos(5*left));
+   const hint=ctx.createRadialGradient(X,Y,0,X,Y,1.12*s);
+   hint.addColorStop(0,'#ffce8080');hint.addColorStop(1,'#ffce8000');dot(ctx,X,Y,1.12*s,hint);
   }
+  if(phase==='power'){
+   const val=power(),a=w*.19,b=w*.62,y=base-2.95*s;
+   ctx.fillStyle='#ffedcd';ctx.fillText('Сила '+Math.round(val*100)+'%  ·  Подкрутка '+(spin>0?'→ ':spin<0?'← ':'')+Math.round(Math.abs(spin)*100)+'%',w/2,y-17);
+   ctx.lineCap='round';line(ctx,[a,y],[a+b,y],9,'#516072');
+   line(ctx,[a+.635*b,y],[a+.805*b,y],9,'#70d6ab');
+   dot(ctx,a+val*b,y,7,'white');
+  }
+  ctx.restore();
   if(aim){
-   const [x,y]=project(...aim),color=Math.abs(aim[0])>3.55||aim[1]>2.33?'#ff8b76':'#ffdfab';
-   ctx.save();ctx.setLineDash([3,8]);line(ctx,[w/2,ballY],[x,y],2,color);ctx.restore();
+   const [x,y]=project(aim[0]+spin*.27,aim[1]),color=Math.abs(aim[0]+spin*.27)>3.55||aim[1]>2.33?'#ff8b76':'#ffdfab';
+   for(let j=1;j<26;j++){
+    const f=j/26,[px,py]=project((aim[0]+spin*.27)*f+arc(f,spin),.11+(aim[1]-.11)*f+arc(f,.27),11*(1-f));
+    dot(ctx,px,py,2.5-f,color);
+   }
    dot(ctx,x,y,14,'#10172288');ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();dot(ctx,x,y,3,color);
   }else if(phase==='aim'){
    ctx.beginPath();ctx.arc(w/2,ballY,.153*project(0,0,11)[2]+7+Math.sin(clock/280)*2,0,7);ctx.lineWidth=1.5;ctx.strokeStyle='#ffdfab9a';ctx.stroke();
   }
   const f=flight,post=phase==='result'?Math.min(1,time/550):0;
   const rebound=outcome==='Сейв';
-  ball((target?.[0]||0)*f*(rebound?1-post*.33:1),.11+((target?.[1]||.11)-.11)*f*(1-post*post)+.64*f*(1-f),11*(1-f)+post*(rebound?4:-1.45));
+  ball((target?.[0]||0)*f*(rebound?1-post*.33:1)+arc(f,spin),.11+((target?.[1]||.11)-.11)*f*(1-post*post)+arc(f,.27),11*(1-f)+post*(rebound?4:-1.45));
   raf=requestAnimationFrame(frame);
  }
  const point=e=>{const b=cv.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]};
  function steer(x,y,release=false){
   const dx=x-drag[0],dy=drag[1]-y;
   drag[3]=x;drag[4]=y;
+  if(phase==='power'){spin=clamp(dx/(s*2.15),-1,1);return}
   if(!turn){
    const scale=Math.min(s,48);
    // Direct targeting over the goal, short relative swipes below it.
@@ -2119,28 +2165,27 @@ function startShootout(team){
     const rx=dx/(scale*.64),ry=.16+(dy-14)/(scale*1.12);
     aim=[clamp(rx,-4.1,4.1),clamp(ry,.12,2.24)];
    }
-  }else if(phase==='flight'&&!dive){
-   const len=Math.hypot(dx,dy);
-   if(len<(release?12:29))return;
-   reaction=flight;
-   dive=[Math.abs(dx)<len*.24?0:Math.sign(dx)*2.59,dy>Math.abs(dx)*.42?1.86:.61];
-   drag=null;
-   try{tg?.HapticFeedback.impactOccurred('light')}catch{}
+  }else if(phase==='ready'){
+   keeper=clamp((x-w/2)/s,-3.22,3.22);
+   height=clamp((base-y)/s,.18,2.12);
   }
  }
  cv.onpointerdown=e=>{
-  if(paused||drag||!(phase==='aim'||(turn&&(phase==='ready'||phase==='flight')&&!dive)))return;
+  if(paused||drag||!['ready','aim','power'].includes(phase))return;
   const [x,y]=point(e);
   cv.setPointerCapture(e.pointerId);drag=[x,y,e.pointerId,x,y];
-  if(!turn)steer(x,y);
+  steer(x,y);
  };
  cv.onpointermove=e=>{if(drag&&drag[2]===e.pointerId)steer(...point(e))};
- cv.onpointercancel=()=>{drag=aim=null};
+ cv.onpointercancel=()=>{drag=null;if(phase==='aim')aim=null};
  cv.onpointerup=e=>{
   if(!drag||drag[2]!==e.pointerId||paused)return;
   steer(...point(e),true);drag=null;
   if(!turn&&phase==='aim'&&aim){
-   target=aim;try{tg?.HapticFeedback.impactOccurred('medium')}catch{}
+   phase='power';time=0;
+   cue('2 / 2 · Сила','Ведите вбок для подкрутки · отпустите на зелёном');
+  }else if(phase==='power'&&aim){
+   try{tg?.HapticFeedback.impactOccurred('medium')}catch{}
    kick();
   }
  };
