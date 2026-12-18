@@ -888,22 +888,22 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex="0"]:foc
 .minimal-picks-note{display:none!important}
 @media(max-width:600px){.insight-title-row{gap:11px}.insight-brand-logo{width:62px!important;height:62px!important;flex-basis:62px}.view-switcher{gap:5px}.view-switch{min-height:46px;padding:0 14px}.insight-copy h2{font-size:23px}}
 
-/* Winter identity: five-second intro, snowfall and restrained festive lights */
+/* Winter identity: slow uniform snowfall and a physically sagging horizontal light string */
 .splash{animation:splash-out .45s ease 4.55s forwards;gap:18px;overflow:hidden}
 .splash-mark{width:132px;height:132px;position:relative;z-index:2}
 .splash-mark img{width:100%;height:100%;object-fit:contain}
 .splash>span{position:relative;z-index:2;font-family:'Playfair Display',Georgia,serif;font-size:clamp(24px,5vw,31px);font-weight:700;letter-spacing:.025em;text-transform:none}
-.splash-snow,.splash-snow:before,.splash-snow:after{position:absolute;inset:-110% 0 0;pointer-events:none;background-repeat:repeat;background-size:170px 170px;background-image:radial-gradient(2px 2px at 24px 32px,rgba(255,255,255,.92) 99%,transparent),radial-gradient(1.5px 1.5px at 90px 110px,rgba(255,255,255,.78) 99%,transparent),radial-gradient(2.5px 2.5px at 150px 65px,rgba(255,255,255,.78) 99%,transparent);animation:snow-fall 7s linear infinite}
-.splash-snow:before,.splash-snow:after{content:"";inset:0;background-size:240px 240px;opacity:.62;animation-duration:11s}
-.splash-snow:after{background-size:115px 115px;opacity:.45;animation-duration:5.5s}
-@keyframes snow-fall{from{transform:translateY(-8%)}to{transform:translateY(78%)}}to{transform:translate3d(16px,55%,0)}}
-.holiday-garland{height:39px;position:relative;display:flex;align-items:flex-start;justify-content:space-around;gap:clamp(7px,2.1vw,22px);padding:0 5px;margin:0 0 14px;isolation:isolate;filter:drop-shadow(0 3px 7px rgba(0,0,0,.32))}
-.holiday-garland:before{content:"";position:absolute;left:0;right:0;top:0;height:22px;border-top:3px solid rgba(202,213,226,.7);border-radius:50% 50% 0 0/100% 100% 0 0;z-index:-1}
-.holiday-garland i{display:block;position:relative;flex:0 0 12px;width:12px;height:17px;margin-top:9px;border-radius:48% 48% 55% 55%;background:#ff5966;color:#ff5966;box-shadow:0 0 7px 2px currentColor,0 0 18px 4px currentColor;animation:garland-glow 1.65s ease-in-out infinite}
-.holiday-garland i:before{content:"";position:absolute;left:3px;top:-5px;width:6px;height:5px;border-radius:2px 2px 0 0;background:#b9c3cf}
-.holiday-garland i:nth-child(3n+1){background:#ffd76a;color:#ffd76a;animation-delay:-.25s}
-.holiday-garland i:nth-child(3n+2){background:#69f0b0;color:#69f0b0;animation-delay:-.8s}
-.holiday-garland i:nth-child(3n){background:#73baff;color:#73baff;animation-delay:-1.25s}
-@keyframes garland-glow{0%,100%{opacity:.72;filter:brightness(1);transform:translateY(0) scale(.94)}50%{opacity:1;filter:brightness(1.65);transform:translateY(1px) scale(1.18)}}50%{opacity:1;filter:brightness(1.35);transform:translateY(1px) scale(1.12)}}
-@media(max-width:600px){.splash-mark{width:116px;height:116px}.holiday-garland{margin-bottom:10px;height:34px}.holiday-garland i{flex-basis:10px;width:10px;height:14px}}
-@media(prefers-reduced-motion:reduce){.splash-snow,.splash-snow:before,.splash-snow:after,.holiday-garland i{animation:none!important}}
+.splash-snow{position:absolute;inset:-100% 0 0;pointer-events:none;background-image:radial-gradient(circle,rgba(255,255,255,.82) 0 1.35px,transparent 1.55px);background-size:74px 74px;background-position:0 0;animation:snow-fall 22s linear infinite}
+@keyframes snow-fall{0%{transform:translate3d(0,-5%,0)}50%{transform:translate3d(3px,45%,0)}100%{transform:translate3d(0,95%,0)}}
+.holiday-garland{height:58px;position:relative;display:flex;align-items:flex-start;justify-content:space-between;gap:0;padding:0 7px;margin:0 0 14px;isolation:isolate;filter:drop-shadow(0 3px 7px rgba(0,0,0,.32))}
+.holiday-garland:before{content:"";position:absolute;left:0;right:0;top:-8px;height:32px;border-bottom:2px solid rgba(202,213,226,.76);border-radius:0 0 50% 50%/0 0 100% 100%;z-index:-1}
+.holiday-garland i{display:block;position:relative;flex:0 0 10px;width:10px;height:14px;margin-top:12px;border-radius:48% 48% 55% 55%;background:#ff5966;color:#ff5966;box-shadow:0 0 6px 1px currentColor,0 0 13px 2px currentColor;animation:garland-glow 2.8s ease-in-out infinite}
+.holiday-garland i:before{content:"";position:absolute;left:3px;top:-7px;width:4px;height:7px;background:rgba(202,213,226,.9);border-radius:2px 2px 0 0}
+.holiday-garland i:nth-child(2n){margin-top:19px}
+.holiday-garland i:nth-child(3n){margin-top:25px}
+.holiday-garland i:nth-child(3n+1){background:#ffd76a;color:#ffd76a;animation-delay:-.7s}
+.holiday-garland i:nth-child(3n+2){background:#69f0b0;color:#69f0b0;animation-delay:-1.4s}
+.holiday-garland i:nth-child(3n){background:#73baff;color:#73baff;animation-delay:-2.1s}
+@keyframes garland-glow{0%,100%{opacity:.78;filter:brightness(1)}50%{opacity:1;filter:brightness(1.35)}}
+@media(max-width:600px){.splash-mark{width:116px;height:116px}.holiday-garland{height:50px;margin-bottom:10px;padding:0 3px}.holiday-garland i{flex-basis:8px;width:8px;height:12px}.holiday-garland i:nth-child(2n){margin-top:16px}.holiday-garland i:nth-child(3n){margin-top:21px}}
+@media(prefers-reduced-motion:reduce){.splash-snow,.holiday-garland i{animation:none!important}}
