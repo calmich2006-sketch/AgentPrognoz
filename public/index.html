@@ -1961,8 +1961,10 @@ function startShootout(team){
  const mask=document.createElement('canvas'),mc=mask.getContext('2d',{willReadFrequently:true});
  const power=()=>1-Math.abs(1-time%1060/530);
  const arc=(f,bend)=>4*f*(1-f)*bend;
+ // World units are metres. Scale about the feet, preserving the selected glove target.
+ const keeperScale=1.13,saveMargin=.10;
  function touchBall(p){
-  const [x,y]=project(...target),radius=.115*s*r,n=Math.ceil(radius)+2;
+  const [x,y]=project(...target),radius=(.115+saveMargin)*s*r,n=Math.ceil(radius)+2;
   mask.width=mask.height=n*2;
   mc.setTransform(r,0,0,r,n-x*r,n-y*r);
   player(p,mc);
@@ -2036,7 +2038,7 @@ function startShootout(team){
   line(c,project(-3.72,2.44),project(3.72,2.44),s*.13,gradient(c,top-.065*s,top+.065*s,'white','#e9eef0','#7e94a5'));
  }
  function player(p,c=ctx){
-  const u=dive?.[0]||0,v=dive?.[1]??1,side=Math.sign(u);
+  const u=(dive?.[0]||0)/keeperScale,v=(dive?.[1]??1)/keeperScale,side=Math.sign(u);
   const tilt=Math.min(1,Math.abs(u)/1.4)*clamp(1.48-.48*(v-.5),.66,1.58);
   const stretch=tilt/1.58*p;
   const reach=.92+tilt/1.58*.32;
@@ -2044,7 +2046,7 @@ function startShootout(team){
   const idle=flight===1?0:.05*Math.sin(clock/300);
   const x=idle*(1-p)+p*(u-side*(palm*Math.cos(tilt)+reach*Math.sin(tilt)));
   const y=1+(Math.max(.35,v-reach*Math.cos(tilt)+palm*Math.sin(tilt))-1)*p+.21*Math.sin(p*Math.PI)+idle*(1-p)*.45;
-  const [X,Y,k]=project(x,y,0);
+  const [X,Y,unit]=project(x*keeperScale,y*keeperScale,0),k=unit*keeperScale;
   if(c===ctx){
    dot(c,X,base+2,k*(.57+stretch*.44),'#0005',.16);
    if(turn&&phase==='ready'){
