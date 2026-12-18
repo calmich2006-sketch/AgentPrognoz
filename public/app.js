@@ -218,7 +218,7 @@
         const rows=Array.isArray(data.pickcenter)?data.pickcenter:[];
         const picks=[];
         for(const row of rows){
-          const provider=row.provider?.name||'ESPN · букмекерская линия';
+          const provider=row.provider?.name||'Линия из фида ESPN';
           const home=americanToDecimal(row.homeTeamOdds?.moneyLine);
           const away=americanToDecimal(row.awayTeamOdds?.moneyLine);
           const draw=americanToDecimal(row.drawOdds?.moneyLine??row.drawOdds?.moneyline);
@@ -257,7 +257,7 @@
           }));
           const picks=[];
           for(const row of resolved.filter(Boolean)){
-            const provider=row.provider?.name||'ESPN · линия букмекера';
+            const provider=row.provider?.name||'Линия из фида ESPN';
             const home=americanToDecimal(row.homeTeamOdds?.moneyLine);
             const away=americanToDecimal(row.awayTeamOdds?.moneyLine);
             const draw=americanToDecimal(row.drawOdds?.moneyLine??row.drawOdds?.moneyline);
@@ -309,11 +309,13 @@
 
     const cleanProvider=value=>{
       const name=String(value||'').trim();
-      if(!name||/(consensus|accuscore|numberfire|teamrankings|projection|predict|model|espn)/i.test(name))return '';
-      return name;
+      // ESPN is the delivery feed, not necessarily the bookmaker. Keep valid
+      // quotes even when ESPN omits the separate provider name.
+      if(/(consensus|accuscore|numberfire|teamrankings|projection|predict|model)/i.test(name))return '';
+      return name||'Линия из спортивного фида';
     };
     const odds=rawOdds.map(x=>({...x,source:cleanProvider(x.source)}))
-      .filter(x=>x.source&&Number.isFinite(x.fair)&&x.fair>1.01);
+      .filter(x=>x.source&&Number.isFinite(Number(x.fair))&&Number(x.fair)>1.01);
     const findOdds=pick=>{
       const names=[];
       if(pick.family==='result'){
