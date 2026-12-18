@@ -176,7 +176,7 @@
     const selected=[];
     for(const item of candidates){
       if(selected.length===12)break;
-      if(selected.some(x=>x.family===item.family))continue;
+      // Allow multiple distinct markets from the same family; the overlap test below rejects near-duplicates.
       const compatible=selected.every(chosen=>{
         let overlap=0;
         for(const score of scoreGrid)if(item.test(score.h,score.a)&&chosen.test(score.h,score.a))overlap+=score.p;
