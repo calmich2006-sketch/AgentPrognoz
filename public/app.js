@@ -144,36 +144,75 @@
     return null;
   }
   function modelWithRecentForm(e,homeForm,awayForm){
-    if(!homeForm&&!awayForm)return null;
-    const hockey=e.kind==='hockey',baseH=hockey?3.05:1.45,baseA=hockey?2.75:1.15;
-    const blend=(base,own,opp)=>own?base*.35+((own.gf+(opp?.ga??base))/2)*.65:base;
-    const lh=Math.max(.15,Math.min(hockey?7:4,blend(baseH,homeForm,awayForm)*(hockey?1.06:1.10)));
-    const la=Math.max(.15,Math.min(hockey?7:4,blend(baseA,awayForm,homeForm)*(hockey?.96:.90)));
-    const hp=Array.from({length:13},(_,i)=>poisson(lh,i)),ap=Array.from({length:13},(_,i)=>poisson(la,i));
-    let home=0,draw=0,away=0,over=0,btts=0;
-    for(let i=0;i<13;i++)for(let j=0;j<13;j++){const p=hp[i]*ap[j];if(i>j)home+=p;else if(i===j)draw+=p;else away+=p;if(i+j>(hockey?5:2))over+=p;if(i>0&&j>0)btts+=p;}
-    const dc=[{name:'Победа '+e.home.name+' или ничья (1X)',p:home+draw},{name:'Победа '+e.away.name+' или ничья (X2)',p:away+draw}].sort((a,b)=>b.p-a.p)[0];
-    const total=[{name:hockey?'Тотал больше 5.5':'Тотал больше 2.5',p:over},{name:hockey?'Тотал меньше 5.5':'Тотал меньше 2.5',p:1-over}].sort((a,b)=>b.p-a.p)[0];
-    const picks=[dc,total,{name:'Обе команды забьют',p:btts}].map((x,i)=>({...x,prob:Math.max(.01,Math.min(.99,x.p)),fair:1/Math.max(.01,Math.min(.99,x.p)),type:['result','total','btts'][i]}));
-    const n=Math.min(homeForm?.played??0,awayForm?.played??0);
-    return {picks,confidence:n>=6?'Низкая · форма по последним матчам':n>=3?'Ограниченная · короткая история':'Низкая · неполная история',homeForm,awayForm,lambda:[lh,la]};
+    if(!homeForm||!awayForm)return null;
+    const hockey=e.kind==='hockey';
+    const baseH=hockey?3.05:1.45,baseA=hockey?2.75:1.15;
+    // Blend recent attack and opponent defence with a conservative league prior.
+    // Recent matches are exponentially weighted in recentTeamMetrics().
+    const shrink=f=>Math.min(1,(f.played||0)/8);
+    const hWeight=shrink(homeForm),aWeight=shrink(awayForm);
+    const lh=Math.max(.2,Math.min(hockey?7:4,
+      (baseH*(1-hWeight*.58)+((homeForm.gf+awayForm.ga)/2)*hWeight*.58)*(hockey?1.045:1.075)));
+    const la=Math.max(.2,Math.min(hockey?7:4,
+      (baseA*(1-aWeight*.58)+((awayForm.gf+homeForm.ga)/2)*aWeight*.58)*(hockey?.97:.925)));
+    const maxGoals=hockey?16:12;
+    const hp=Array.from({length:maxGoals+1},(_,i)=>poisson(lh,i));
+    const ap=Array.from({length:maxGoals+1},(_,i)=>poisson(la,i));
+    let home=0,draw=0,away=0,over=0,btts=0,homeOver=0,awayOver=0;
+    for(let i=0;i<=maxGoals;i++)for(let j=0;j<=maxGoals;j++){
+      const p=hp[i]*ap[j];
+      if(i>j)home+=p;else if(i===j)draw+=p;else away+=p;
+      if(i+j>(hockey?5:2))over+=p;
+      if(i>0&&j>0)btts+=p;
+      if(i>=2)homeOver+=p;
+      if(j>=2)awayOver+=p;
+    }
+    const clamp=p=>Math.max(.015,Math.min(.985,p));
+    const candidates=hockey?[
+      {family:'total',name:'Тотал больше 5.5',p:over},
+      {family:'total',name:'Тотал меньше 5.5',p:1-over},
+      {family:'home-team',name:'Индивидуальный тотал хозяев больше 1.5',p:homeOver},
+      {family:'away-team',name:'Индивидуальный тотал гостей больше 1.5',p:awayOver}
+    ]:[
+      {family:'result',name:'1X — хозяева не проиграют',p:home+draw},
+      {family:'result',name:'X2 — гости не проиграют',p:away+draw},
+      {family:'total',name:'Тотал больше 2.5',p:over},
+      {family:'total',name:'Тотал меньше 2.5',p:1-over},
+      {family:'btts',name:'Обе команды забьют — да',p:btts},
+      {family:'btts',name:'Обе команды забьют — нет',p:1-btts}
+    ];
+    // Select the two strongest probabilities from different market families.
+    const selected=[];
+    for(const item of candidates.sort((x,y)=>y.p-x.p)){
+      if(selected.length===2)break;
+      if(selected.some(x=>x.family===item.family))continue;
+      const probability=clamp(item.p);
+      selected.push({...item,prob:probability,fair:1/probability});
+    }
+    const sample=Math.min(homeForm.played,awayForm.played);
+    const confidence=sample>=7?'Умеренная · обе команды имеют достаточную выборку':
+      sample>=4?'Ограниченная · короткая выборка':'Низкая · недостаточно матчей';
+    return {picks:selected,confidence,homeForm,awayForm,lambda:[lh,la],sample};
   }
   function updateRecentForecast(e,model){
     if(!model||state.activeForecast?.id!==e.id)return;
-    const list=$('forecast-body')?.querySelector('.forecast-probability-list');if(!list)return;
-    const reason='Модель использует последние завершённые матчи, взвешенные по давности, и домашнее преимущество.';
-    list.innerHTML=model.picks.map((p,i)=>'<article class="prediction-card"><div class="prediction-card-top"><span class="prediction-number">СЦЕНАРИЙ 0'+(i+1)+'</span><span class="prediction-percent">'+Math.round(p.prob*100)+'%</span></div><h3>'+esc(p.name)+'</h3><div class="probability-track"><i style="width:'+Math.round(p.prob*100)+'%"></i></div><div class="prediction-metrics"><div><small>ВЕРОЯТНОСТЬ</small><b>'+Math.round(p.prob*100)+'%</b></div><div><small>РАСЧЁТНЫЙ КОЭФФИЦИЕНТ</small><b>'+p.fair.toFixed(2)+'</b></div></div><p>'+reason+'</p></article>').join('');
-    const confidence=$('forecast-body').querySelector('.forecast-confidence b');if(confidence)confidence.textContent=model.confidence;
-    const method=$('forecast-body').querySelector('.forecast-method p');if(method)method.textContent=reason+' xG, подтверждённые стартовые составы и травмы не учитываются.';
-    const panel=document.createElement('section');panel.className='recent-form-panel';panel.id='recent-form-panel';
-    const formHtml=(f)=>f?'<span class="recent-form-results">'+f.results.map(x=>'<i class="'+(x==='W'?'win':x==='D'?'draw':'loss')+'">'+x+'</i>').join('')+'</span><small>'+f.played+' матчей · '+f.gf.toFixed(1)+' забито / '+f.ga.toFixed(1)+' пропущено</small>':'<small>Нет данных о последних матчах</small>';
-    panel.innerHTML='<div class="recent-form-title"><b>ПОСЛЕДНЯЯ ФОРМА</b><small>До даты выбранного матча</small></div><div class="recent-form-teams"><div><b>'+esc(e.home.name)+'</b>'+formHtml(model.homeForm)+'</div><div><b>'+esc(e.away.name)+'</b>'+formHtml(model.awayForm)+'</div></div>';
-    $('recent-form-panel')?.remove();$('forecast-body').querySelector('.forecast-method')?.after(panel);
+    const list=$('forecast-body')?.querySelector('.minimal-picks');
+    if(!list)return;
+    list.innerHTML=model.picks.map((p,i)=>
+      '<article class="minimal-pick"><div class="minimal-pick-copy"><span>ПРОГНОЗ 0'+(i+1)+' · '+Math.round(p.prob*100)+'%</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>СПРАВЕДЛИВЫЙ КОЭФФИЦИЕНТ</small><strong>'+p.fair.toFixed(2)+'</strong></div></article>'
+    ).join('');
+    const note=$('forecast-body').querySelector('.minimal-picks-note');
+    if(note)note.textContent='Модель: взвешенная форма последних матчей, атака и оборона соперников, домашнее преимущество. '+model.confidence+'. Котировки расчётные, не букмекерские.';
   }
   async function loadRecentForecast(e){
     const [home,away]=await Promise.all([fetchRecentTeamForm(e,e.home),fetchRecentTeamForm(e,e.away)]);
     if(state.activeForecast?.id!==e.id)return;
-    updateRecentForecast(e,modelWithRecentForm(e,home,away));
+    const model=modelWithRecentForm(e,home,away);
+    if(model)updateRecentForecast(e,model);
+    else{
+      const note=$('forecast-body')?.querySelector('.minimal-picks-note');
+      if(note)note.textContent='Недостаточно исторических данных ESPN для персонального расчёта. Показана предварительная оценка; не рассматривайте её как надёжный сигнал.';
+    }
   }
   function closeForecast(){
     const modal=$('forecast-modal');
@@ -283,6 +322,7 @@
     modal.hidden=false;
     modal.classList.remove('is-closing','is-open');
     requestAnimationFrame(()=>modal.classList.add('is-open'));
+    if(!e.live&&!e.completed)loadRecentForecast(e);
   }
   const TEAM_RU={
     'Arsenal':'Арсенал','Chelsea':'Челси','Liverpool':'Ливерпуль','Manchester City':'Манчестер Сити','Manchester United':'Манчестер Юнайтед','Tottenham Hotspur':'Тоттенхэм','Newcastle United':'Ньюкасл','Aston Villa':'Астон Вилла','West Ham United':'Вест Хэм','Brighton & Hove Albion':'Брайтон','Everton':'Эвертон','Leicester City':'Лестер','Wolverhampton Wanderers':'Вулверхэмптон','Crystal Palace':'Кристал Пэлас','Nottingham Forest':'Ноттингем Форест','Fulham':'Фулхэм','Brentford':'Брентфорд','Bournemouth':'Борнмут','Ipswich Town':'Ипсвич','Southampton':'Саутгемптон',
