@@ -463,6 +463,13 @@ body{background:radial-gradient(ellipse 85% 205px at 10% 0%,var(--tint),transpar
 .status:has(.fire){gap:2px;font-size:11px}
 @media(prefers-reduced-motion:reduce){.lights i{animation:none}}
 body,.match,.tools{color:var(--fg)}.brand svg{margin-right:5px}.lights i{margin-left:-2px}
+.forecast .lights{display:none}
+#app{padding-top:calc(48px + env(safe-area-inset-top) + var(--tg-top,0px))}
+.forecast #app{padding-top:calc(18px + env(safe-area-inset-top) + var(--tg-top,0px))}
+.lights{height:42px}
+.lights i{width:8px;height:14px;margin-left:-4px;transform-origin:50% -4px;box-shadow:0 -4px 0 -1px var(--bronze),0 0 7px var(--gold),0 0 18px 4px #d69d6366}
+.lights i.ornament{width:16px;height:16px;margin-left:-8px;border-radius:50%;background:radial-gradient(circle at 30% 25%,var(--cream),transparent 25%),linear-gradient(150deg,var(--gold),var(--amber) 40%,var(--cream) 42% 48%,var(--bronze) 52%,var(--amber));animation:none;box-shadow:0 2px 9px #d69d6355}
+.ornament:before{content:'';position:absolute;left:5px;top:-5px;width:6px;height:5px;background:linear-gradient(90deg,var(--bronze),var(--gold),var(--bronze));border-radius:2px}
 
 </style>
 </head>
@@ -1555,11 +1562,13 @@ function storedList(key){
 }
 const today=()=>dateKey(new Date());
 function shift(key,n){const d=dateFromKey(key);d.setDate(d.getDate()+n);return dateKey(d)}
-function fmt(key,options={day:'numeric',month:'long'}){return dateFromKey(key).toLocaleDateString('ru',options)}
-const timeOf=e=>new Date(e.date).toLocaleTimeString('ru',{hour:'2-digit',minute:'2-digit'});
+const longDate=new Intl.DateTimeFormat('ru',{day:'numeric',month:'long'});
+const localClock=new Intl.DateTimeFormat('ru',{hour:'2-digit',minute:'2-digit'});
+function fmt(key,options){const d=dateFromKey(key);return options?d.toLocaleDateString('ru',options):longDate.format(d)}
+const timeOf=e=>localClock.format(new Date(e.date));
 const defaults=()=>({kind:'',country:'',league:'',status:'',sort:'',query:''});
 const state={
-  tab:0,day:today(),filter:defaults(),theme:get('theme','dark'),
+  tab:0,day:today(),filter:defaults(),theme:get('appearance-v2','dark'),
 
   saved:storedList('saved-matches').filter(x=>!x.demo&&!x.id.startsWith('demo:')).map(x=>typeof x.home==='string'?
     {...x,home:{name:x.home},away:{name:x.away},day:localDateKey(x.date),rawId:x.id.split(':')[1],snapshot:true}:x),
@@ -1602,10 +1611,12 @@ const status=e=>e.live?'live':e.completed?'done':'next';
 function winter(){
  const lights=document.createElement('div');
  lights.className='lights';lights.setAttribute('aria-hidden','true');
- lights.innerHTML='<svg preserveAspectRatio="none" viewBox="0 0 400 32"><path d="M0 3 Q50 21 100 3 T200 3 Q250 21 300 3 T400 3" fill="none" stroke="none"/><path d="M0 3 Q50 21 100 3 Q150 21 200 3 Q250 21 300 3 Q350 21 400 3" fill="none" stroke="currentColor"/></svg>';
+ const line='M0 4 Q50 28 100 4 Q150 28 200 4 Q250 28 300 4 Q350 28 400 4';
+ lights.innerHTML='<svg preserveAspectRatio="none" viewBox="0 0 400 42"><path d="'+line+'" fill="none" stroke="currentColor" stroke-width="2"/><path d="'+line+'" fill="none" stroke="#f8d2a4" stroke-dasharray="2 5" stroke-width=".8"/></svg>';
  for(let i=0;i<20;i++){
   const t=(i%5+.5)/5,b=document.createElement('i');
-  b.style.cssText='left:'+(i*5+2.5)+'%;top:'+(5+36*t*(1-t))+'px;transform:rotate('+((t-.5)*36)+'deg);animation-delay:-'+i*1.41+'s;animation-duration:'+(2.7+i%4*.53)+'s';
+  b.style.cssText='left:'+(i*5+2.5)+'%;top:'+(8+48*t*(1-t))+'px;transform:rotate('+((t-.5)*36)+'deg);animation-delay:-'+i*1.41+'s;animation-duration:'+(2.7+i%4*.53)+'s';
+  if(i%5===2)b.className='ornament';
   lights.append(b);
  }
  document.body.prepend(lights);
@@ -1984,6 +1995,7 @@ function detail(e){
     <div id="picks">${pickList(e)}</div>`;
 }
 function render(still=false){
+  document.body.classList.toggle('forecast',!!state.match);
   document.documentElement.dataset.theme=state.theme;
   const bg=getComputedStyle(document.documentElement).backgroundColor;
   document.querySelector('meta[name=theme-color]').content=bg;
@@ -2014,11 +2026,14 @@ function render(still=false){
   for(const img of next.querySelectorAll('.crest img')){
     const prior=logos.get(img.getAttribute('src'));
     if(prior?.naturalWidth){
-      img.parentElement.classList.add('loaded');
-      if(!prior.isConnected&&!next.contains(prior))img.replaceWith(prior);
+      img.loading='eager';
+      if(prior.src!==img.src){img.dataset.original=img.src;img.src=prior.src;delete img.dataset.backup}
     }
   }
   root.append(next);
+  for(const img of root.querySelectorAll('.crest img')){
+    if(img.complete&&img.naturalWidth)img.parentElement.classList.add('loaded');
+  }
   const sport=root.querySelector('.controls .segment');
   if(sport)sport.style.setProperty('--sport',Math.max(0,['','football','hockey'].indexOf(state.filter.kind)));
   const rail=root.querySelector('.week');
@@ -2181,6 +2196,7 @@ function splash(value){
 }
 async function refresh(silent=false,automatic=false){
   const version=++feedVersion,start=today();
+  if(seasonDay&&seasonDay!==start){cache.clear();calendars.clear();badgeFailures.clear()}
   controller?.abort();
   const run=controller=new AbortController(),signal=run.signal;
   const timer=setTimeout(()=>run.abort(),ready?20000:35000);
@@ -2198,10 +2214,11 @@ async function refresh(silent=false,automatic=false){
       try{
         const batch=await scoreboard(league,'week',signal,day,automatic&&!incremental);
         batches.push(batch);
+        warmBadges(batch);
         confirmed.add(league.path+'|'+day);
         completed++;
       }catch{failed++}
-      finally{if(!ready)splash(offset+span*(++done/jobs.length))}
+      finally{if(!ready)splash(.8*(offset+span*(++done/jobs.length)))}
     });
   }
   try{
@@ -2233,7 +2250,7 @@ async function refresh(silent=false,automatic=false){
     weekly=[...merged.values()].filter(e=>e.live||e.day>=start&&e.day<=shift(start,6)&&Date.parse(e.date)>Date.now());
     if(!incremental&&completed){
       lastFull=Date.now();
-      if(!failed&&weekly.length)try{
+      if(!failed)try{
         sessionStorage.setItem('ap-week-v5',JSON.stringify({start,at:lastFull,events:weekly}));
       }catch{}
     }
@@ -2251,6 +2268,8 @@ async function refresh(silent=false,automatic=false){
   finally{
     clearTimeout(timer);
     if(version===feedVersion){
+      await finishSplash();
+      if(version!==feedVersion)return;
       state.busy=false;ready=true;
       $('loading')?.remove();
       if(!automatic||state.tab<2||state.match)render(true);
@@ -2357,17 +2376,70 @@ function toggleTeam(name){
   document.querySelectorAll('[data-do=team]').forEach(b=>{if(b.dataset.v===name)b.setAttribute('aria-pressed',followed(team))});
 }
 const logos=new Map();
+// Start downloads as fixtures arrive, sharing one queue across feeds and days.
+const pendingBadges=new Set(),badgeQueue=[],badgeFailures=new Map();
+let busyBadges=0;
+function warmBadges(rows){
+ for(const e of rows)for(const team of [e.home,e.away]){
+  const url=team?.logo;
+  if(!url?.startsWith('https://')||logos.has(url)||pendingBadges.has(url)||badgeFailures.get(url)>Date.now())continue;
+  pendingBadges.add(url);
+  const job={url,backup:team.altLogo};
+  if(e.live||e.day===today())badgeQueue.unshift(job);else badgeQueue.push(job);
+ }
+ pumpBadges();
+}
+function pumpBadges(){
+ while(busyBadges<10&&badgeQueue.length){
+  const {url,backup}=badgeQueue.shift();
+  const img=new Image(64,64);
+  busyBadges++;
+  img.alt='';img.decoding='async';img.dataset.original=url;
+  let timer;
+  function finish(ok){
+   clearTimeout(timer);
+   img.onload=img.onerror=null;
+   if(ok)remember(img);
+   else{badgeFailures.set(url,Date.now()+300000);img.removeAttribute('src')}
+   busyBadges--;pendingBadges.delete(url);pumpBadges();
+  }
+  img.onload=()=>finish(true);
+  img.onerror=()=>{
+   if(backup?.startsWith('https://')&&img.src!==backup){img.src=backup;return}
+   finish(false);
+  };
+  timer=setTimeout(()=>finish(false),6500);
+  img.src=url;
+ }
+}
+async function finishSplash(){
+ const layer=$('loading');
+ if(!layer)return;
+ const total=pendingBadges.size,start=Date.now();
+ if(total)layer.querySelector('small').textContent='Загружаем эмблемы команд';
+ while(pendingBadges.size&&Date.now()-start<3500){
+  splash(99-19*pendingBadges.size/total);
+  await new Promise(resolve=>setTimeout(resolve,80));
+ }
+ splash(100);
+}
+
 function remember(img){
   if(!img.naturalWidth)return;
+  const key=img.dataset.original||img.getAttribute('src');
+  if(logos.has(key))return;
   if(logos.size>=700)logos.delete(logos.keys().next().value);
-  logos.set(img.dataset.original||img.getAttribute('src'),img);
+  logos.set(key,img.isConnected?img.cloneNode(false):img);
 }
 document.addEventListener('load',ev=>{
   if(ev.target.matches?.('.crest img')){remember(ev.target);ev.target.parentElement.classList.add('loaded')}
 },true);
 document.addEventListener('error',ev=>{const img=ev.target;if(!img.matches?.('img'))return;
   if(img.dataset.backup&&img.src!==img.dataset.backup){img.dataset.original=img.src;img.src=img.dataset.backup;delete img.dataset.backup}
-  else img.remove()},true);
+  else {
+    img.closest('.crest')?.classList.remove('loaded');
+    img.remove();
+  }},true);
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!sheet.open)back()});
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('button[data-do]');
@@ -2429,7 +2501,7 @@ document.addEventListener('click',ev=>{
       state.tab=2;state.fav=+v;render(true);scrollTo(0,0);break;
     case 'theme':
       state.theme=state.theme==='dark'?'light':'dark';
-      write('theme',state.theme);
+      write('appearance-v2',state.theme);
       document.documentElement.dataset.theme=state.theme;
       const dark=state.theme==='dark',bg=dark?'#11121a':'#f6f5ef';
       document.querySelector('meta[name=theme-color]').content=bg;
@@ -2519,21 +2591,25 @@ else if(location.protocol!=='file:'&&/tgWebApp/.test(location.hash+location.sear
   document.head.append(sdk);
 }
 function autoRefresh(){
-  if(document.hidden||state.busy||sheet.open)return;
+  if(!ready||document.hidden||state.busy||sheet.open||navigator.onLine===false)return;
   if(state.tab!==3||state.match)refresh(true,true);
 }
 setInterval(autoRefresh,30000);
+addEventListener('online',()=>{if(ready&&!document.hidden&&!state.busy)refresh(true,false)});
 document.addEventListener('visibilitychange',autoRefresh);
 document.documentElement.dataset.theme=state.theme;
 splash(0);winter();
+async function boot(){
 try{
   const memo=JSON.parse(sessionStorage.getItem('ap-week-v5')||'null');
   if(memo?.start===today()&&Date.now()-memo.at<60000&&Array.isArray(memo.events)){
     weekly=memo.events;seasonDay=memo.start;lastFull=memo.at;
-    project();ready=true;state.updated=new Date(lastFull);render(true);$('loading')?.remove();
+    project();warmBadges(weekly);await finishSplash();ready=true;state.updated=new Date(lastFull);render(true);$('loading')?.remove();
   }
 }catch{}
 refresh(ready,ready);
+}
+boot();
 
 })();
 </script>
