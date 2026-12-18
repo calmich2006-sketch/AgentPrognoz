@@ -240,6 +240,46 @@
         if(picks.length)return picks;
       }catch(_){}
     }
+    // The summary feed may omit pickcenter for some competitions.
+    // Try ESPN's public Core odds endpoint and resolve its lazy provider refs.
+    try{
+      const parts=leaguePath.split('/');
+      if(parts.length===2){
+        const core='https://sports.core.api.espn.com/v2/sports/'+parts[0]+'/leagues/'+parts[1]+'/events/'+encodeURIComponent(e.rawId)+'/competitions/'+encodeURIComponent(e.rawId)+'/odds?limit=10';
+        const response=await fetch(core,{headers:{Accept:'application/json'},cache:'no-store'});
+        if(response.ok){
+          const payload=await response.json();
+          const items=Array.isArray(payload.items)?payload.items:[];
+          const resolved=await Promise.all(items.slice(0,8).map(async item=>{
+            if(item.provider)return item;
+            if(!item.$ref)return null;
+            try{const ref=await fetch(item.$ref.replace(/^http:/,'https:'),{headers:{Accept:'application/json'},cache:'no-store'});return ref.ok?await ref.json():null;}catch(_){return null;}
+          }));
+          const picks=[];
+          for(const row of resolved.filter(Boolean)){
+            const provider=row.provider?.name||'ESPN · линия букмекера';
+            const home=americanToDecimal(row.homeTeamOdds?.moneyLine);
+            const away=americanToDecimal(row.awayTeamOdds?.moneyLine);
+            const draw=americanToDecimal(row.drawOdds?.moneyLine??row.drawOdds?.moneyline);
+            if(home&&away&&e.kind!=='hockey'&&draw){
+              picks.push({name:'Победа '+e.home.name,fair:home,source:provider,market:'1X2'});
+              picks.push({name:'Ничья',fair:draw,source:provider,market:'1X2'});
+              picks.push({name:'Победа '+e.away.name,fair:away,source:provider,market:'1X2'});
+            }else if(home&&away){
+              picks.push({name:'Победа '+e.home.name,fair:home,source:provider,market:'Победитель матча'});
+              picks.push({name:'Победа '+e.away.name,fair:away,source:provider,market:'Победитель матча'});
+            }
+            const total=Number(row.overUnder);
+            const over=americanToDecimal(row.overOdds),under=americanToDecimal(row.underOdds);
+            if(Number.isFinite(total)&&over&&under){
+              picks.push({name:'Тотал больше '+total,fair:over,source:provider,market:'Тотал'});
+              picks.push({name:'Тотал меньше '+total,fair:under,source:provider,market:'Тотал'});
+            }
+          }
+          if(picks.length)return picks;
+        }
+      }
+    }catch(_){}
     return [];
   }
   async function loadRecentForecast(e){
