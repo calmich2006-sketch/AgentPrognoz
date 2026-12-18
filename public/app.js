@@ -1,32 +1,5 @@
 (() => {
   const tg=window.Telegram?.WebApp;
-  // Convert the supplied brand artwork to a transparent PNG in-browser.
-  // This keeps the displayed mark as a clean PNG without a JPG tile or caption.
-  function prepareBrandPng(){
-    document.querySelectorAll('img[src*="brand-logo.jpg"]').forEach(img=>{
-      const convert=()=>{
-        if(img.dataset.pngReady||!img.naturalWidth)return;
-        try{
-          const canvas=document.createElement('canvas');
-          canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
-          const ctx=canvas.getContext('2d',{willReadFrequently:true});
-          ctx.drawImage(img,0,0);
-          const frame=ctx.getImageData(0,0,canvas.width,canvas.height);
-          const px=frame.data;
-          for(let i=0;i<px.length;i+=4){
-            const max=Math.max(px[i],px[i+1],px[i+2]);
-            if(max<24){px[i+3]=0;}
-            else if(max<54){px[i+3]=Math.round(px[i+3]*(max-24)/30);}
-          }
-          ctx.putImageData(frame,0,0);
-          img.src=canvas.toDataURL('image/png');
-          img.dataset.pngReady='true';
-        }catch(_){/* Keep the original logo if canvas conversion is unavailable. */}
-      };
-      if(img.complete)convert();else img.addEventListener('load',convert,{once:true});
-    });
-  }
-  prepareBrandPng();
   const themeButton=document.getElementById('theme-toggle');
   let savedTheme='dark';
   try{savedTheme=localStorage.getItem('agentprognoz-theme')||'dark';}catch(_){}
@@ -227,12 +200,8 @@
         '<article class="minimal-pick"><div class="minimal-pick-copy"><span>ПРОГНОЗ 0'+(i+1)+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>КОЭФФИЦИЕНТ</small><strong>'+p.fair.toFixed(2)+'</strong></div></article>'
       ).join('');
     }
-    const note=$('forecast-body').querySelector('.minimal-picks-note');
-    if(note)note.textContent='Отбор: вероятность 50–66.6%, коэффициент строго выше 1.50. Вероятности скорректированы с учётом объёма истории. '+model.confidence+'. Котировки модельные, не букмекерские.';
   }
   async function loadRecentForecast(e){
-    const note=$('forecast-body')?.querySelector('.minimal-picks-note');
-    if(note)note.textContent='Анализируем последние завершённые матчи обеих команд…';
     const [home,away]=await Promise.all([fetchRecentTeamForm(e,e.home),fetchRecentTeamForm(e,e.away)]);
     if(state.activeForecast?.id!==e.id)return;
     const model=modelWithRecentForm(e,home,away);
@@ -240,7 +209,6 @@
     else{
       const list=$('forecast-body')?.querySelector('.minimal-picks');
       if(list)list.innerHTML='<div class="analysis-empty">Персональный прогноз не опубликован: ESPN не предоставил проверяемую историю обеих команд. Вместо одинаковой шаблонной ставки показывать случайную оценку не будем.</div>';
-      if(note)note.textContent='Недостаточно подтверждённых данных для расчёта вероятностей и коэффициентов.';
     }
   }
   function closeForecast(){
@@ -346,7 +314,6 @@
       '<section class="minimal-picks" aria-label="Два прогноза">'+(!e.live&&!e.completed?
         '<div class="analysis-loading"><span class="spinner"></span><b>Рассчитываем прогноз по статистике команд…</b></div>':
         '<div class="analysis-empty">Для live и завершённых матчей предварительный прогноз не публикуется.</div>')+'</section>'+
-      '<p class="minimal-picks-note">'+(!e.live&&!e.completed?'Анализируем последние матчи команд и пересчитываем вероятности…':'Предварительная модельная оценка. Котировки не являются линией букмекера.')+'</p>'+
       '<button type="button" id="save-forecast" class="save-forecast" aria-pressed="'+String(state.saved.some(x=>x.id===e.id))+'"></button>';
     modal.hidden=false;
     updateSaveForecastButton();
@@ -538,7 +505,7 @@
     const team=(t,side)=>'<div class="match-team match-team-'+side+'">'+(t.logo?'<img src="'+esc(t.logo)+'" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">':'<span class="team-logo-placeholder">'+esc((t.name||'?').slice(0,1))+'</span>')+'<b>'+esc(t.name)+'</b></div>';
     const score=upcoming?'<strong class="match-score upcoming-score">'+time+'</strong>':has?'<strong class="match-score">'+esc(e.home.score??'—')+'<i>:</i>'+esc(e.away.score??'—')+'</strong>':'<strong class="match-score upcoming-score">—</strong>';
     const stateMarkup=e.live?'<span class="match-state live"><i></i><b>LIVE</b><small>'+esc(clock)+(period?' · '+esc(period):'')+'</small></span>':e.completed?'<span class="match-state"><b>ЗАВЕРШЁН</b></span>':'';
-    return '<article class="match-card '+(e.live?'is-live':'')+(upcoming?' is-upcoming':'')+'" data-match-id="'+esc(e.id)+'" tabindex="0" role="button" aria-label="Открыть прогноз: '+esc(e.home.name)+' — '+esc(e.away.name)+'">'+
+    return '<article class="match-card '+(e.live?'is-live':'')+(upcoming?' is-upcoming':'')+(!upcoming?' is-disabled':'')+'" data-match-id="'+esc(e.id)+'"'+(upcoming?' tabindex="0" role="button" aria-label="Открыть прогноз: '+esc(e.home.name)+' — '+esc(e.away.name)+'"':' aria-disabled="true"')+'>'+
        (stateMarkup?'<div class="match-card-top">'+stateMarkup+'</div>':'')+
       '<div class="matchup">'+team(e.home,'home')+'<div class="match-center">'+score+'</div>'+team(e.away,'away')+'</div>'+
       '<div class="match-card-bottom"><span>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+' <i>·</i> '+esc(e.league)+'</span><b>ПРОГНОЗ И АНАЛИЗ <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></b></div>'+
@@ -640,7 +607,11 @@
       if(!node)continue;
       const fresh=document.createElement('div');fresh.innerHTML=card(event);
       const next=fresh.firstElementChild;if(!next)continue;
+      const upcoming=!event.live&&!event.completed;
       node.classList.toggle('is-live',event.live);
+      node.classList.toggle('is-disabled',!upcoming);
+      if(upcoming){node.setAttribute('tabindex','0');node.setAttribute('role','button');node.removeAttribute('aria-disabled');}
+      else{node.removeAttribute('tabindex');node.removeAttribute('role');node.setAttribute('aria-disabled','true');}
       const oldTime=node.querySelector('.match-time'),newTime=next.querySelector('.match-time');
       if(oldTime&&newTime&&oldTime.textContent!==newTime.textContent)oldTime.textContent=newTime.textContent;
       const oldState=node.querySelector('.match-state'),newState=next.querySelector('.match-state');
@@ -714,7 +685,7 @@
   $('search').addEventListener('blur',()=>{if(!state.search)stickyControls.classList.remove('search-expanded');});
   $('clear-search').addEventListener('click',()=>{$('search').value='';state.search='';render();$('search').focus();});
   ['reset-filters','reset-filters-inline'].forEach(id=>$(id).addEventListener('click',resetFilters));
-  $('matches').addEventListener('click',ev=>{if(ev.target.id==='retry'){loadFixtures();return;}const card=ev.target.closest('[data-match-id]');if(card){const match=state.events.find(x=>x.id===card.dataset.matchId);if(match)openForecast(match);}});$('matches').addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('[data-match-id]')){ev.preventDefault();const match=state.events.find(x=>x.id===ev.target.dataset.matchId);if(match)openForecast(match);}});
+  $('matches').addEventListener('click',ev=>{if(ev.target.id==='retry'){loadFixtures();return;}const card=ev.target.closest('[data-match-id]');if(!card||card.classList.contains('is-disabled'))return;const match=state.events.find(x=>x.id===card.dataset.matchId);if(match&&!match.live&&!match.completed)openForecast(match);});$('matches').addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('[data-match-id]')&&!ev.target.classList.contains('is-disabled')){ev.preventDefault();const match=state.events.find(x=>x.id===ev.target.dataset.matchId);if(match&&!match.live&&!match.completed)openForecast(match);}});
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refreshLiveScores();});
   loadFixtures();
 })();
