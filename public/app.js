@@ -326,7 +326,7 @@
       const isTotal=pick.family==='total';
       const isTeam=pick.family==='home-team'||pick.family==='away-team';
       const teamName=pick.family==='home-team'?e.home.name:pick.family==='away-team'?e.away.name:'';
-      const lineMatch=pick.name.match(/(\\d+(?:\\.\\d+)?)/);
+      const lineMatch=pick.name.match(/(\d+(?:\.\d+)?)/);
       const targetLine=lineMatch?Number(lineMatch[1]):null;
       const isOver=/больше|over/i.test(pick.name);
       const isUnder=/меньше|under/i.test(pick.name);
