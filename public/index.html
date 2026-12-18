@@ -256,6 +256,36 @@ option{background:var(--card)}
 .tracks{justify-content:space-between}
 @media(prefers-reduced-motion:reduce){.match.live:after{animation:none}}
 .crest.loaded img{filter:none;object-fit:contain}.panel .line b{flex:none;color:var(--accent)}
+#tabs{animation:none;left:0;right:0;margin-inline:auto;transform:none;bottom:max(12px,env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px));z-index:7;backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--elevated);contain:layout paint}
+#tabs button{min-width:0;flex:1 1 0;padding:0;overflow:hidden}
+#tabs button:active{scale:1}
+#tabs:before{transition:transform .32s var(--settle)}
+.title h1{font-size:clamp(26px,7vw,34px)}
+.whole{font-size:14px;padding:0 10px;border-radius:15px}
+.whole[aria-pressed=true],.broadcast[aria-pressed=true]{color:var(--ink);background:var(--gold)}
+.week{margin-bottom:13px}
+.day[aria-current=date]:after{content:'';position:absolute;bottom:4px;width:5px;height:5px;border-radius:50%;background:var(--accent);left:calc(50% - 2.5px)}
+.day[aria-current=date][aria-pressed=true]:after{background:var(--ink)}
+.controls{display:grid;grid-template-columns:1fr 76px;gap:10px;margin-bottom:18px}
+.controls .segment{margin:0}
+.broadcast{border-radius:18px;background:var(--card);font-weight:650;font-size:14px}
+.broadcast:before{content:'';display:inline-block;width:6px;height:6px;background:currentColor;border-radius:50%;margin:0 6px 2px 0}
+.competition{width:100%;padding:14px 16px;border-radius:18px;background:var(--card);text-align:left}
+.competition span{flex:1;font-weight:600;overflow-wrap:anywhere}
+.competition small{display:block;font-weight:400;margin-top:3px}
+.flag{width:28px;height:20px;object-fit:cover;border-radius:4px}
+.competition svg{color:var(--accent);transition:transform .4s var(--spring)}
+.competition[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.fixtures{margin:10px 0}
+.dateStamp{display:block;color:var(--accent);margin-bottom:10px}
+.pick{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center}
+.pick strong{color:var(--accent);font-size:26px}
+.pick small{grid-column:1/-1}
+.pick b{overflow-wrap:anywhere}
+.hero .dateStamp{margin:-6px 6px 0}
+#tabs{margin-left:auto;margin-right:auto}
+.competition .flag{margin-right:5px}
+.competition span{padding-left:4px}
 
 </style>
 </head>
@@ -336,297 +366,6 @@ const API_HOSTS=['https://site.api.espn.com/apis/site/v2/sports','https://site.w
     const totals=[{name:totalName,p:total},{name:e.kind==='hockey'?'Тотал меньше 5.5':'Тотал меньше 2.5',p:1-total}].sort((a,b)=>b.p-a.p)[0];
     const picks=[dc,totals].map((x,i)=>({...x,prob:Math.max(.01,Math.min(.99,x.p)),fair:1/Math.max(.01,Math.min(.99,x.p)),type:i?'total':'result'}));
     return {picks,confidence:hasForm?'Низкая · только сезонный баланс':'Низкая · мало статистики',hasForm,lambda:[lh,la]};
-  }
-  function recentTeamMetrics(payload,teamId,cutoff){
-    const events=payload?.events||payload?.team?.events||payload?.season?.events||[],rows=[];
-    const scoreOf=value=>{
-      if(value&&typeof value==='object')value=value.displayValue??value.value??value.score;
-      const n=Number(String(value??'').replace(/[^0-9.-]/g,''));
-      return Number.isFinite(n)?n:NaN;
-    };
-    for(const entry of events){
-      const event=entry?.event||entry,comp=event?.competitions?.[0]||entry?.competitions?.[0];
-      const sides=comp?.competitors||event?.competitors||[];
-      const mine=sides.find(x=>String(x.team?.id??x.id)===String(teamId));
-      const opponent=sides.find(x=>String(x.team?.id??x.id)!==String(teamId));
-      if(!mine||!opponent)continue;
-      const status=comp?.status||event?.status||entry?.status||{};
-      const type=status.type||status;
-      const state=String(type.state||status.state||'').toLowerCase();
-      const statusName=String(type.name||status.name||'').toUpperCase();
-      const completed=type.completed===true||status.completed===true||state==='post'||state==='completed'||/FINAL|FULL_TIME|GAME_OVER/.test(statusName);
-      if(!completed)continue;
-      const gf=scoreOf(mine.score),ga=scoreOf(opponent.score);
-      const date=new Date(event.date||entry.date||comp?.date);
-      if(!Number.isFinite(gf)||!Number.isFinite(ga)||Number.isNaN(date.getTime())||date>=cutoff)continue;
-      rows.push({date,gf,ga});
-    }
-    rows.sort((a,b)=>b.date-a.date);
-    const last=rows.slice(0,10);
-    if(!last.length)return null;
-    const weights=last.map((_,i)=>Math.pow(.86,i)),total=weights.reduce((a,b)=>a+b,0);
-    const avg=key=>last.reduce((sum,row,i)=>sum+row[key]*weights[i],0)/total;
-    return {played:last.length,gf:avg('gf'),ga:avg('ga'),results:last.map(x=>x.gf>x.ga?'W':x.gf===x.ga?'D':'L')};
-  }
-  async function fetchRecentTeamForm(e,team){
-    if(!team?.id)return null;
-    const leaguePath=String(e.id||'').slice(0,String(e.id||'').lastIndexOf(':'));
-    if(!leaguePath)return null;
-    for(const host of API_HOSTS)try{
-      const url=host+'/'+leaguePath+'/teams/'+encodeURIComponent(team.id)+'/schedule?limit=100';
-      const response=await timedFetch(url,{headers:{Accept:'application/json'},cache:'no-store'});
-      if(!response.ok)continue;
-      const payload=await response.json();
-      const metrics=recentTeamMetrics(payload,team.id,new Date(e.date));
-      if(metrics?.played)return metrics;
-    }catch(_){}
-    return null;
-  }
-  function modelWithRecentForm(e,homeForm,awayForm){
-    if(!homeForm||!awayForm)return null;
-    const hockey=e.kind==='hockey';
-    const sample=Math.min(homeForm.played||0,awayForm.played||0);
-    if(sample<4)return null;
-    const baseH=hockey?3.05:1.45,baseA=hockey?2.75:1.15;
-    const hWeight=Math.min(.78,(homeForm.played/10)*.78);
-    const aWeight=Math.min(.78,(awayForm.played/10)*.78);
-    const lh=Math.max(.2,Math.min(hockey?7:4,
-      (baseH*(1-hWeight)+((homeForm.gf+awayForm.ga)/2)*hWeight)*(hockey?1.025:1.045)));
-    const la=Math.max(.2,Math.min(hockey?7:4,
-      (baseA*(1-aWeight)+((awayForm.gf+homeForm.ga)/2)*aWeight)*(hockey?.985:.955)));
-    const maxGoals=hockey?18:14;
-    const hp=Array.from({length:maxGoals+1},(_,i)=>poisson(lh,i));
-    const ap=Array.from({length:maxGoals+1},(_,i)=>poisson(la,i));
-    const homeGoals=Array(maxGoals+1).fill(0),awayGoals=Array(maxGoals+1).fill(0),totals=Array(maxGoals*2+1).fill(0),scoreGrid=[];
-    let homeWin=0,draw=0,awayWin=0,btts=0;
-    for(let i=0;i<=maxGoals;i++)for(let j=0;j<=maxGoals;j++){
-      const p=hp[i]*ap[j];scoreGrid.push({h:i,a:j,p});homeGoals[i]+=p;awayGoals[j]+=p;totals[i+j]+=p;
-      if(i>j)homeWin+=p;else if(i===j)draw+=p;else awayWin+=p;
-      if(i>0&&j>0)btts+=p;
-    }
-    const tail=(arr,line,over)=>arr.reduce((sum,p,i)=>sum+((over?i>line:i<=line)?p:0),0);
-    const raw=[],add=(family,name,test)=>{const p=scoreGrid.reduce((sum,s)=>sum+(test(s.h,s.a)?s.p:0),0);raw.push({family,name,p,test});};
-    if(hockey){
-      [4.5,5.5,6.5].forEach(line=>{add('total','Тотал больше '+line,(h,a)=>h+a>line);add('total','Тотал меньше '+line,(h,a)=>h+a<=line);});
-      [1.5,2.5].forEach(line=>{add('home-team','Хозяева: индивидуальный тотал больше '+line,(h)=>h>line);add('away-team','Гости: индивидуальный тотал больше '+line,(_,a)=>a>line);});
-    }else{
-      add('result','Победа хозяев',(h,a)=>h>a);add('result','Ничья',(h,a)=>h===a);add('result','Победа гостей',(h,a)=>h<a);
-      [1.5,2.5,3.5].forEach(line=>{add('total','Тотал больше '+line,(h,a)=>h+a>line);add('total','Тотал меньше '+line,(h,a)=>h+a<=line);});
-      [0.5,1.5].forEach(line=>{add('home-team','Хозяева: индивидуальный тотал больше '+line,(h)=>h>line);add('away-team','Гости: индивидуальный тотал больше '+line,(_,a)=>a>line);});
-      add('btts','Обе команды забьют — да',(h,a)=>h>0&&a>0);add('btts','Обе команды забьют — нет',(h,a)=>h===0||a===0);
-    }
-    const reliability=Math.min(.82,Math.sqrt(sample/10));
-    const candidates=raw.map(x=>({...x,probability:.5+(x.p-.5)*reliability})).filter(x=>x.probability>=.50&&x.probability<(.666666-1e-6));
-    candidates.sort((x,y)=>y.probability-x.probability);
-    const selected=[];
-    for(const item of candidates){
-      if(selected.length===12)break;
-      // Allow multiple distinct markets from the same family; the overlap test below rejects near-duplicates.
-      const compatible=selected.every(chosen=>{
-        let overlap=0;
-        for(const score of scoreGrid)if(item.test(score.h,score.a)&&chosen.test(score.h,score.a))overlap+=score.p;
-        const smaller=Math.min(item.p,chosen.p);
-        return smaller>0&&overlap/smaller>=.18;
-      });
-      if(!compatible)continue;
-      selected.push({...item,prob:item.probability,fair:1/item.probability});
-    }
-    const confidence=sample>=8?'Ограниченная · 8–10 последних матчей на команду':sample>=5?'Умеренно низкая · короткая выборка':'Низкая · мало наблюдений';
-    return {picks:selected,confidence,homeForm,awayForm,lambda:[lh,la],sample,reliability};
-  }
-  function updateRecentForecast(e,model){
-    if(!model||state.activeForecast?.id!==e.id)return;
-    const list=$('forecast-body')?.querySelector('.minimal-picks');if(!list)return;
-    if(!model.picks.length){list.innerHTML='<div class="analysis-empty">Нет подходящих экспертных исходов для этого матча.</div>';return;}
-    list.innerHTML=model.picks.slice(0,2).map(p=>'<article class="minimal-pick"><div class="minimal-pick-copy"><span>'+esc(p.source||'ПРОГНОЗ МОДЕЛИ')+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>'+(p.realOdds?'КОЭФФИЦИЕНТ БУКМЕКЕРА':'НЕТ ПОДТВЕРЖДЁННОЙ ЛИНИИ')+'</small><strong>'+(p.realOdds&&Number.isFinite(Number(p.fair))?Number(p.fair).toFixed(2):'—')+'</strong></div></article>').join('');
-  }
-  function americanToDecimal(value,decimal=false){
-    if(value&&typeof value==='object'){
-      const explicitDecimal=value.decimalOdds??value.decimal;
-      if(explicitDecimal!==undefined&&explicitDecimal!==null){value=explicitDecimal;decimal=true;}
-      else value=value.moneyLine??value.moneyline??value.odds??value.value??value.displayValue??value.close?.odds??value.close?.value??value.current?.odds??value.current?.value;
-      if(value&&typeof value==='object')value=value.displayValue??value.value;
-    }
-    let raw=String(value??'').trim().replace(/[−–]/g,'-').replace(/,/g,'.');
-    if(!raw||/^(?:EVEN|EVS|PK|PICK)$/i.test(raw))return /^(?:EVEN|EVS)$/i.test(raw)?2:null;
-    const n=Number(raw);
-    if(!Number.isFinite(n)||n===0)return null;
-    let result;
-    if(decimal||n>=1.01&&n<=20)result=n;
-    else if(n>0)result=1+n/100;
-    else result=1+100/Math.abs(n);
-    return Number.isFinite(result)&&result>=1.01&&result<1000?result:null;
-  }
-  function oddsValue(obj){
-    if(!obj||typeof obj!=='object')return obj;
-    return obj.decimalOdds??obj.decimal??obj.moneyLine??obj.moneyline??obj.odds??obj.value??obj.displayValue??obj.close?.odds??obj.close?.value??obj.current?.odds??obj.current?.value;
-  }
-  function oddsName(value){return String(value||'').trim().toLocaleLowerCase('ru-RU').replace(/ё/g,'е').replace(/\s+/g,' ');}
-  async function fetchRealMatchOdds(e){
-    const leaguePath=String(e.id||'').slice(0,String(e.id||'').lastIndexOf(':'));
-    if(!leaguePath||!e.rawId)return [];
-    const picks=[];
-    const add=(name,value,source,market,line)=>{
-      const price=americanToDecimal(value,Boolean(value&&typeof value==='object'&&(value.decimalOdds||value.decimal)));
-      if(price)picks.push({name,fair:price,source:source||'',market,line});
-    };
-    const parseRows=rows=>{
-      for(const row of rows||[]){
-        const provider=row.provider?.name||row.providerName||row.bookmaker?.name||'';
-        const home=row.homeTeamOdds||row.homeOdds||row.home||{};
-        const away=row.awayTeamOdds||row.awayOdds||row.away||{};
-        const draw=row.drawOdds||row.tieOdds||row.draw||{};
-        const homePrice=home.moneyLine??home.moneyline??home.odds??home.decimalOdds??home;
-        const awayPrice=away.moneyLine??away.moneyline??away.odds??away.decimalOdds??away;
-        const drawPrice=draw.moneyLine??draw.moneyline??draw.odds??draw.decimalOdds??draw;
-        if(e.kind!=='hockey'){
-          add('Победа '+e.home.name,homePrice,provider,'1X2');
-          add('Ничья',drawPrice,provider,'1X2');
-          add('Победа '+e.away.name,awayPrice,provider,'1X2');
-        }else{
-          add('Победа '+e.home.name,homePrice,provider,'Победитель матча');
-          add('Победа '+e.away.name,awayPrice,provider,'Победитель матча');
-        }
-        const total=Number(row.overUnder??row.total?.line??row.total);
-        const over=row.overOdds??row.over?.odds??row.over?.price??row.over;
-        const under=row.underOdds??row.under?.odds??row.under?.price??row.under;
-        if(Number.isFinite(total)){
-          add('Тотал больше '+total,over,provider,'Тотал',total);
-          add('Тотал меньше '+total,under,provider,'Тотал',total);
-        }
-        const markets=Array.isArray(row.markets)?row.markets:[];
-        for(const market of markets){
-          const marketName=String(market.name||market.type||'').toLowerCase();
-          for(const outcome of market.outcomes||market.selections||[]){
-            const label=outcome.name||outcome.label||outcome.description;
-            const price=outcome.price??outcome.odds??outcome.decimalOdds;
-            if(!label)continue;
-            const name=String(label).toLowerCase().includes('over')?'Тотал больше '+(outcome.point??market.point??''):
-              String(label).toLowerCase().includes('under')?'Тотал меньше '+(outcome.point??market.point??''):
-              label;
-            add(name,price,provider,marketName,outcome.point??market.point);
-          }
-        }
-      }
-    };
-    for(const host of API_HOSTS){
-      try{
-        const response=await timedFetch(host+'/'+leaguePath+'/summary?event='+encodeURIComponent(e.rawId)+'&enable=odds',{headers:{Accept:'application/json'},cache:'no-store'});
-        if(!response.ok)continue;
-        const data=await response.json();
-        parseRows(data.pickcenter);
-        if(picks.length)break;
-      }catch(_){}
-    }
-    if(!picks.length){
-      try{
-        const parts=leaguePath.split('/');
-        if(parts.length===2){
-          const core='https://sports.core.api.espn.com/v2/sports/'+parts[0]+'/leagues/'+parts[1]+'/events/'+encodeURIComponent(e.rawId)+'/competitions/'+encodeURIComponent(e.rawId)+'/odds?limit=20';
-          const response=await timedFetch(core,{headers:{Accept:'application/json'},cache:'no-store'});
-          if(response.ok){
-            const payload=await response.json();
-            const resolved=await Promise.all((payload.items||[]).slice(0,15).map(async item=>{
-              if(item.$ref){try{const r=await timedFetch(item.$ref.replace(/^http:/,'https:'),{headers:{Accept:'application/json'},cache:'no-store'});return r.ok?await r.json():item;}catch(_){return item;}}
-              return item;
-            }));
-            parseRows(resolved);
-          }
-        }
-      }catch(_){}
-    }
-    const unique=new Map();
-    for(const quote of picks){
-      const key=oddsName(quote.name)+'|'+String(quote.line??'');
-      const old=unique.get(key);
-      // For a given outcome keep the shortest available price, reducing the
-      // risk of displaying a stale outlier from an alternate provider.
-      if(!old)unique.set(key,[quote]);else unique.get(key).push(quote);
-    }
-    return [...unique.values()].map(group=>group.slice().sort((a,b)=>b.fair-a.fair)[0]);
-  }
-  async function loadRecentForecast(e){
-    const list=$('forecast-body')?.querySelector('.minimal-picks');
-    const [homeForm,awayForm,rawOdds]=await Promise.all([fetchRecentTeamForm(e,e.home),fetchRecentTeamForm(e,e.away),fetchRealMatchOdds(e)]);
-    if(state.activeForecast?.id!==e.id)return;
-    const recentModel=modelWithRecentForm(e,homeForm,awayForm);
-    // Always return two match selections. Use recent results when available,
-    // otherwise fall back to the event's season-record baseline model.
-    const fallback=buildForecast(e);
-    const expertModel=recentModel?.picks?.length>=2?recentModel:{
-      ...fallback,
-      picks:fallback.picks.map((p,i)=>({
-        ...p,
-        family:i===0?'result':'total',
-        probability:p.prob,
-        name:p.name,
-        realOdds:false
-      }))
-    };
-    const cleanProvider=value=>{const name=String(value||'').trim();if(!name||/(consensus|accuscore|numberfire|teamrankings|projection|predict|model|espn analytics|unknown|not available)/i.test(name))return '';return name;};
-    const odds=rawOdds.map(x=>({...x,source:cleanProvider(x.source)})).filter(x=>x.source&&Number.isFinite(Number(x.fair))&&Number(x.fair)>=1.01);
-    const findOdds=pick=>{
-      const normalized=oddsName(pick.name);
-      const isTotal=pick.family==='total';
-      const isTeam=pick.family==='home-team'||pick.family==='away-team';
-      const teamName=pick.family==='home-team'?e.home.name:pick.family==='away-team'?e.away.name:'';
-      const lineMatch=pick.name.match(/(\d+(?:\.\d+)?)/);
-      const targetLine=lineMatch?Number(lineMatch[1]):null;
-      const isOver=/больше|over/i.test(pick.name);
-      const isUnder=/меньше|under/i.test(pick.name);
-      const aliases=pick.family==='btts'
-        ? (pick.name.toLowerCase().includes('да')?['both teams to score - yes','both teams score - yes','btts yes','yes']:['both teams to score - no','both teams score - no','btts no','no'])
-        : [];
-      const matches=odds.filter(x=>{
-        const name=oddsName(x.name),market=oddsName(x.market);
-        if(pick.family==='result'){
-          const target=pick.name==='Победа хозяев'?'Победа '+e.home.name:pick.name==='Победа гостей'?'Победа '+e.away.name:'Ничья';
-          if(name===oddsName(target))return true;
-          // Double-chance model selections (1X/X2) must only match an explicitly
-          // labelled double-chance market, never a single 1X2 outcome.
-          const doubleChance=pick.name.includes('(1X)')?['1x','home or draw','home/draw','double chance 1x']:
-            pick.name.includes('(X2)')?['x2','draw or away','draw/away','double chance x2']:[];
-          return doubleChance.some(alias=>name===oddsName(alias)||name.includes(oddsName(alias)))&&/double.?chance|двойной шанс|double chance/.test(market+' '+name);
-        }
-        if(isTotal){
-          if(!name.startsWith(normalized))return false;
-          return Number.isFinite(Number(x.line))&&targetLine!==null&&Math.abs(Number(x.line)-targetLine)<.001;
-        }
-        if(isTeam){
-          const team=oddsName(teamName);
-          const identifiesTeam=name.includes(team)||market.includes(team);
-          const identifiesTeamTotal=/team.?total|individual.?total|тотал.*команд|команд.*тотал/.test(market);
-          const direction=isOver?/over|больше/.test(name):isUnder?/under|меньше/.test(name):false;
-          const lineOk=targetLine!==null&&Number.isFinite(Number(x.line))&&Math.abs(Number(x.line)-targetLine)<.001;
-          return (identifiesTeam||identifiesTeamTotal)&&direction&&lineOk;
-        }
-        if(pick.family==='btts')return aliases.some(alias=>name===oddsName(alias)||name.includes(oddsName(alias)))||(/both teams to score|обе команды забьют|btts/.test(market)&&aliases.some(alias=>name.includes(oddsName(alias))));
-        return false;
-      }).filter(x=>Number(x.fair)>=1.5);
-      if(!matches.length)return null;
-      matches.sort((a,b)=>((pick.probability*b.fair)-1)-((pick.probability*a.fair)-1));
-      return matches[0];
-    };
-    const selected=[];
-    const modelOnly=[];
-    for(const expertPick of expertModel.picks){
-      const quote=findOdds(expertPick);
-      if(quote){
-        const edge=(expertPick.probability*quote.fair)-1;
-        if(edge>0&&!selected.some(x=>oddsName(x.name)===oddsName(quote.name)&&String(x.line??'')===String(quote.line??''))){
-          selected.push({...quote,expertProbability:expertPick.probability,edge,realOdds:true});
-        }
-      }
-      if(!modelOnly.some(x=>oddsName(x.name)===oddsName(expertPick.name)))modelOnly.push({...expertPick,source:'ПРОГНОЗ МОДЕЛИ',realOdds:false});
-      if(selected.length===2)break;
-    }
-    // Real bookmaker selections always take priority. Fill any remaining slots
-    // with clearly labelled model-only picks; never present model fair odds as bookmaker prices.
-    for(const pick of modelOnly){
-      if(selected.length===2)break;
-      if(!selected.some(x=>oddsName(x.name)===oddsName(pick.name)))selected.push(pick);
-    }
-    updateRecentForecast(e,{picks:selected.slice(0,2),confidence:expertModel.confidence});
   }
   const TEAM_RU={
     'Arsenal':'Арсенал','Chelsea':'Челси','Liverpool':'Ливерпуль','Manchester City':'Манчестер Сити','Manchester United':'Манчестер Юнайтед','Tottenham Hotspur':'Тоттенхэм','Newcastle United':'Ньюкасл','Aston Villa':'Астон Вилла','West Ham United':'Вест Хэм','Brighton & Hove Albion':'Брайтон','Everton':'Эвертон','Leicester City':'Лестер','Wolverhampton Wanderers':'Вулверхэмптон','Crystal Palace':'Кристал Пэлас','Nottingham Forest':'Ноттингем Форест','Fulham':'Фулхэм','Brentford':'Брентфорд','Bournemouth':'Борнмут','Ipswich Town':'Ипсвич','Southampton':'Саутгемптон',
@@ -831,15 +570,15 @@ function card(e,hero=false,detail=false,n=0){
     `<span class="pair"><span class="teams">${team(e.home,'a')}${team(e.away,'b')}</span><span class="kickoff">${played?'':'<strong>'+timeOf(e)+'</strong>'}${label(e)}</span></span>`;
   const tag=detail?'div':'button';
   return `<div class="wrap enter" style="--n:${Math.min(n,6)}"><article data-id="${esc(e.id)}" class="${hero?'hero':'match'} ${status(e)}">
-    <${tag} class="open" ${detail?'':'data-do="open"'}>${league(e)}${inside}</${tag}>${star(e)}</article></div>`;
+    <${tag} class="open" ${detail?'':'data-do="open"'}>${league(e)}${state.all?'<small class="dateStamp">'+fmt(e.day)+'</small>':''}${inside}</${tag}>${star(e)}</article></div>`;
 }
 function week(){
   return '<div class="week">'+Array.from({length:7},(_,i)=>{
-    const k=shift(state.day,i-3),d=dateFromKey(k);
-    return `<button data-do="date" data-v="${k}" class="day" aria-pressed="${k===state.day}" aria-label="${fullDay(d)}"><small>${dayNames[d.getDay()].toUpperCase()}</small><b>${d.getDate()}</b></button>`;
+    const k=shift(today(),i),d=dateFromKey(k);
+    return `<button data-do="date" data-v="${k}" class="day" aria-current="${i===0?'date':'false'}" aria-pressed="${!state.all&&k===state.day}" aria-label="${fullDay(d)}"><small>${dayNames[d.getDay()].toUpperCase()}</small><b>${d.getDate()}</b></button>`;
   }).join('')+'</div>';
 }
-const tabs=[['today','Сегодня'],['calendar','Календарь'],['star','Избранное'],['profile','Профиль']];
+const tabs=[['today','Сегодня'],['calendar','Расписание'],['star','Избранное'],['profile','Профиль']];
 function nav(){
   $('tabs').style.setProperty('--tab',state.tab);
   if(!$('tabs').children.length)$('tabs').innerHTML=tabs.map(([key,title],i)=>`<button data-do="tab" data-v="${i}">${icon(key)}${title}</button>`).join('');
@@ -855,24 +594,43 @@ function filtered(items,f=state.filter){
     .sort((a,b)=>(f.sort?0:['live','next','done'].indexOf(status(a))-['live','next','done'].indexOf(status(b)))||
       (new Date(a.date)-new Date(b.date))*(f.sort==='desc'?-1:1));
 }
+const opened=new Set();
+const flags={'Англия':'gb-eng','Шотландия':'gb-sct','Испания':'es','Франция':'fr','Германия':'de','Италия':'it','Нидерланды':'nl','Бельгия':'be','Португалия':'pt','Турция':'tr','Россия':'ru','США':'us','Мексика':'mx','Аргентина':'ar','Бразилия':'br','Саудовская Аравия':'sa','Европа':'eu','Япония':'jp','Австралия':'au','Китай':'cn','Индия':'in','Швейцария':'ch','Австрия':'at','Дания':'dk','Норвегия':'no','Швеция':'se','Греция':'gr','Колумбия':'co','Чили':'cl','Уругвай':'uy','Перу':'pe','Эквадор':'ec','Парагвай':'py'};
+const flagImages={"nl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1BAMAAAAkBnF3AAAAD1BMVEWuHCj///8hRovIZm5rhLLyO+d3AAAAK0lEQVRIx2NgGAWjYCgCYyIBgyCRYFThqMJBpdCFSMCgRCQYVTiqcDApBADNaJoRWwlNAgAAAABJRU5ErkJggg==", "sa": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1CAMAAADh9px2AAAAVFBMVEUAVDAeaEh2o4+KsJ8OXTs5el4IWTZ+qZZAf2QWYkFLhmxXjncnbk9tnYgvc1ZFgmhglH5QinG/1Muxy7+jwbSYuqyRtaYDVjOErZvg6ubT4dv7/PwhsBJvAAABnUlEQVQYGe3BSW7dMBAFwMex2ZxHifq+/z2DLLIzEDrIUlV4vV6vczYi3iJqNgxjNWe+G8qwQmYho42arZBR45hpNdaZ9vZ0e5+qS25Ib8RkR5raDJOHKBdOacMDhlJZJhhQiYJwmX5DxUgIRu+NjShxysBXWCmbEqloFa0ZKK4qUGaVnctxgqwmnDIsyRf5WesmpfLYe/URqycSuKqpxfZK2144dXdfR4LrAuSCCE3cRlujzafkS2gp7RW6dRdO2V4lxMzbJDJZKjPYm7ieKNetLAhQmIEvHMuSea/nqeqh7l1VJufdyddwpczUorr3ihdO5eRl025L1gsRmDm1ZW7bgi8UPCFKljw3TomkC2xy1SOB7nZh9t4/X0+rOlkeVgdb2Uuccm3QnGFlxQ2lTy1Ji74cEEoDbXJVBwuPUzxkyeoSkLr1yaa3PC7GnRA+tmhXqFQjlsAx1wcxAgsf9HhGDFasT2s5+bKSkRoiyKTxUw5/WAAi4rcItni9Xn9jA/5Npe+pDxF5/By77z001dcX/h8PAWHwer1eP/ILL3kYDinfdx8AAAAASUVORK5CYII=", "gb-sct": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAwCAMAAACxOw3FAAAAPFBMVEUAXrje6vb1+f3w9fufw+RrotbU5PP///8Ua76uzOk3gcgCYLn+/v9Ah8t3qtocb8AGYrpHi8zK3fB9rdsuYp5XAAABMElEQVRIx7XXSRaDIAwA0IBKVNCi3P+uXXSQljFpmqVDfP8FQwB8hTqAHYd6pwG8Yrnx0t2WKEmcEHXw9HQ+aCwl5LgjbS4h1f2hfSQ8v69g6M8XkpdPgGn4vqg2nhZxmAAA5tFx3KnWjfPz3pq49d6ot991ol2j+1T3VtBeQXLXtFesptOd0Zo196Dtc+e0tkDpcPdp6+7o87ZXW3Wbt3sz/doON1Vbdjund8vQVte5Ma2V3HJjIzq1tXoztbV6U2pLcZO10W9mZLRXwnSDwGVjp5tHdIJk6aIILxvphZ1pteqHXy/bFPnNIW1f7pf2VW+wilzvxhbgiW7hTUp6GxXe6KVHEeqwdNTXOWecC+VxTnrgFByJ3TCB7NDu8JQ/Vvz14CN9NBM+PPKPt9ZH7jtCXTI1xktAZQAAAABJRU5ErkJggg==", "co": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1BAMAAAAkBnF3AAAAD1BMVEUAMIfIEC7/zQB/fkQyKHC6sEclAAAAKUlEQVRIx2NQIhIwjCocVTiqcAQrNCYSMIyCkQNciAQMgkSCUYUjRyEA3Ey/QYscrhkAAAAASUVORK5CYII=", "ec": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1CAMAAADh9px2AAABU1BMVEX/3QD11QkDSZrZwxWBllABTKD62QUDTqLtHCQ8QYPt0AXFuyEcXaQ0aqL92wBsu0FkShpILhlZQBHfyRWjciDuxgJshYNSOREuZHQOcZyboIjLHyx7kZGSmIbr0yiRfDKqlUpphlehhEDkqwZmpYWSuBfbHigijDrGrjnNxXO2kximiQp9k063sit0VjVVRUytJEBGcHVgdG0JUJfWmBVdvc8lgZm2xMakxRiJ0eZrTxIRVpvYtwJRMmotXYq/oyQ3ncC0jkhAJxWiYl6zq1VtZVUdQosAdq/cygGdYxWysnbP5OvkGSFipTZ8h3qcq5p9YA5eeJvVwkP4+PiAdWGwjCinm2ageRZ5u2tujqTb0ge/LjiOqhtRk29ynG91o6rKRRxWo6x5MFucj3WWJUXVu5+HRCB3L1nEtaqEYzycYxlIl5FtkSpygXRzqj1lmkGCzeRljGZ9AAACDUlEQVRYw+2SV5PaMBRGJRvLwYbFFDcwzXQwnRCW3nvZ3nt65/8/xewPACbKU8bnSXdG98z9rgSAgYGBwd9wEPe/D8Q3h74/FUe4OhTI2O12hxuetC4yYtfO+et4vmS1WuU48ZP68UzkRNHBOY7i2JmZlIP7+mXQdXCpOgMOMHVwI6inRD33Jb/R+zCFvg4ECPBd+xG5KfkAxIsLQBLeVG4cmU6HBJAdwyTACp3wgfNKpBK5CITDgT4TuRufA18CJ3CiFar8ups+t8Ph9nP/RywSaiVwtoicpbFt0XMrCssKS28mtmBKTqzPTZaYyG/v4/rwrc7jMhaDJRLrVdgQkoKr2ez0dHa4XntjEgqxWEKeh8STV1He6ayu3U8E4vkdLaataJAhom6hkBcURRC8Hgox2vYOQG+Fgk4iurJdha9sOm4PgZzU9o6dQpLyuG335fb3+4VNn/CAxBUiKtd7KI/Kslx+6OUIhCtkUPFlvpQLZ2pT/jl/KeIKaSeQhtFbQR6NZOE2SuQB7g5ZkLYcRz0FVR145uZNiTmhBkDwOvtt4nJNJlkqqFc0nvCYRCdT1bXhUp1CwFrxhNZa05Q2Sf5kNhsaSKa0VqtZ8SakaYuVzoNgY+hkarTVsvM62MNH5zXp87CgNek9jLuE1KuhSHxoEK/Pa6F2Cc170cjl9rtoBm/+MYbQEBrC/0P4B2RFffV09Jy7AAAAAElFTkSuQmCC", "be": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAABFBAMAAAAvJHy2AAAAD1BMVEUAAADvM0D92iXzazZVSgz2L4TiAAAAK0lEQVRIx+3KMREAIAwEsLdQC+AE/6JYX0MvmZO0d8qdFlEURVEURVFcFj+GqMTD+NqXTQAAAABJRU5ErkJggg==", "gb-eng": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAwAgMAAAD7ixVkAAAADFBMVEXIEC7////VS2HTPle0Xg6sAAAAKklEQVQoz2MIhYJwBoarMDbDqOBACa6CghUMDFowNsNQAVgdPxrFg0kQADYKDVwTPzRcAAAAAElFTkSuQmCC", "in": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1CAMAAADh9px2AAAAP1BMVEX///8Eajj/aCBDj2r/jljo6PUOCpDa2u60s92IhslfXLbQz+rEw+RubL2mpdf39/w7OaZ/fcQkIZpST7CVk8+BV7XQAAAA3klEQVRYw+3UyW0EMQxE0bbHxZ3a84/Vh05gAOmoH8ADoYXP7+GeC17wghe84Av+He75JpQ+Zy94DhWDmlmjEWc8pc5ABXfSE15pUhGMAKSVfQ+kzEUkQhxK++fYJ1iKZq4Sjtm3wRYVmlN1pqLG3PUqMcvKJMpcwkz7TwYuSyeR6RLH8O0JnWVljpG5hJ3q7ohDKnSaqpmiyti+FGtwKWqmJZybbYNOnb2ESIijkx/4KcMrgjkAp3Li7xl1BgDuZGe2A7d32zQ+tb8eXmbrS+5zuOfncBe84AUveMG3f5ZgHCG26UDJAAAAAElFTkSuQmCC", "eu": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1CAMAAADh9px2AAAAQlBMVEUAM5kENpZkb1wMOpEdRIcuTnx4e1D/ywBVZmX4yAI6VnWTi0DHqiCckDqKhkXovgwFNpSomDO4oSnOrhzYtBZKX2uk3AMzAAABPUlEQVQYGe3B2Y6jMBBA0eu1ygaz5/9/dSBqtdSRIJjkbTiH2+1XznxXKXyFyWy0F+mVTR74hB15yiKZp1G5Ls9JFsuqs7ZjZRdJc+YqE0QiGweOTRQJXGfnsfBHKbNyXYDAHwEClwwcGqjVcKihitFHsurZ4dWmhxoq2CTSsasTSUqVNvUc6FNLlaExMbArRNMM3A553vJU8CNvjZ6zQmlTEzkUmzSVwElWpHUccq2I5SyfUsMbJSXHWaqu4Y3GqXKW4b/kOeSpNQ0cMBNVTDPKVDw7fJlk7AwVfC8psysn6T1V5rZnn+nbmSpGyZ5dIaMDtQyrgRcDH/GRF9Hzidjyoo1cF2aRRdl4z0YXkTZwmU+iPHUdTyrJcV2Mj8JKl5QWZTU+ush1DhwbFVE2Dhxf0E1T5JsCBG63H/8AhrUJO3XKJvQAAAAASUVORK5CYII=", "ru": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1BAMAAAAkBnF3AAAAD1BMVEXVKx4AOab///+OMEuqveHhfiP9AAAAKUlEQVRIx2NUYiAOMDGMKhxVOHgUshCbcBkFR8NxVOFwTuGjYBQMSQAASsMAwmh8IyAAAAAASUVORK5CYII=", "it": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1BAMAAAAkBnF3AAAAD1BMVEXOKzcAkkb///9VtoPecHj7ZEZ0AAAAJklEQVRIx2MQRAZGSkhAhQEFjCocVTiqcFThqMJRhaMKRxVSQSEA6aGUCJuKIGMAAAAASUVORK5CYII=", "ar": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAyCAMAAAD886zOAAAATlBMVEX////r0av9/PzpzKHs1bby5tnoyJR0rN+jyOqiyOrt28XkwYnNiRfalhblnwnfuYXjuXPdsGbWpmTQlkD59fXbql7r18DXoErvrAz2tA6P72NOAAAAvElEQVRIx+2Viw3DIAwFMTZuy5+QQNh/0TbtCpaiSr4BTn56NpiHMEaFKlShCv9U+BLG3IJ1w/vhrJRvJwAERtqF5mPgUlsAYBGjBajt6P1olUgitWMsPaYUZ0V2AkLisMVzrTNugUliwlFKyh/SVshJrAyVmVbOK/UyRCKPK3LOV2QkmVK2eZXSG4mUYoDqcfT5WRsvsjZmD4ih1cCDhY7PEjIhgNTpfZv2zrt7XibzFEZ/PRWqUIUq/PEGSu1SsRKhYjsAAAAASUVORK5CYII=", "gr": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1BAMAAAAkBnF3AAAAIVBMVEX///8NXq9Kh8PD1+uGr9fL3e4xdrtnms2lw+GXut11pNKU2lP+AAAAaklEQVRIx2MQBAExBgZWQfyAYRgrFGfACYaCQiUQUAcqBDO0jHEBNG0cuINnKCgEe8kUqAbMsFTCBeDhyDwc4hpVoZgLLjC8sivYS55AhS74AcOwAkpEAgZBIsGQUGhMJBhecT2sopBYhQBrinTBHs9DVgAAAABJRU5ErkJggg==", "tr": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1CAMAAADh9px2AAAASFBMVEXjChfoLDf3trrlFCH1oabpN0L+8fH////mHyvsUVr85ebrSlTwcXjxho32q6/72tztXGXzlZv4wcTykJX++PnqRE7weoH6z9HJeFUyAAAA7ElEQVRYw+2W2RKDIAxFAZFFFhG3///TjmBb21JHIY/cF2dk5pjchESEqqqqqq5LuIUSaxQQThK+ayJtOa6x/CiCC3m4jyBmFyUQVrQrS1x0kUfFK+JRlvBifP2Hda3IB0b/ui9Ck81rY76p0uIsKg28IdlLNAfIAjBpmeRue9wruQw8/+eMYUmZvgU0AWhOPkZyLNRJB1mq/Neaxv28V3u3c32zJgN0hMuJh3OOhzN0lcH7EP6mgN9lNAJPG9SsgbiCzcPnhJ3evVM2sQ87xRsZd4orXXsGduttaQ8T5F4OSG29h/tzqKqqqnoAliYK+q/+x14AAAAASUVORK5CYII=", "dk": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA9BAMAAADIVfMaAAAAFVBMVEXIEC7////xxMvLHTnpnqr//v766Opz5UdkAAAAOklEQVRIx2NgQALMgkDgwEAYjCocVTiqcIQpVEIGIIVJSlgBgyBxQHSEKiQ6HEfT46jCUYWjCgkqBACPZDi5z2Vb2gAAAABJRU5ErkJggg==", "pe": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1AgMAAACrRoTXAAAACVBMVEXZECP////lX2yfghiaAAAAHUlEQVQ4y2NgAAPOUDBIYEAGo4KjgqOCo4JkCQIAnWh/VAqihp0AAAAASUVORK5CYII=", "cn": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1CAMAAADh9px2AAAANlBMVEXuHCX//wDwLyHyVBvuIiP5qw3xPx71dRX+5wP3jRL4mRD/9gHzXxnySxz7wQn6tgv7ygj80QdOKUmjAAAAwElEQVQYGe3BSXLDMAwEwBkQBFct+f9nbSVOpORIwYdUsRv/msKTmBS42lvEbYZTZKuKe2TFDytrwl2JgpME3LUy4TcxKIYpueKPHAsGaDgUsoXDghepjQtG9MbTh+FFLcaqGCE7v1VcFMUYReGnHHClGLfxkOBFGw8RXjqZK9kUV0EwKnJTWGbHSUKsQTBEc8KTxoiLQhaMMcOXjgvL2eBpEQlws8CTpFThKnLvcCSZ2wJHoj3BmWCapmmapumtHrOgA8RDdxj4AAAAAElFTkSuQmCC", "us": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAqCAMAAAATdiw4AAAAS1BMVEWzGUL///8KMWHsxtDZjKHGU3IMNGMgQ28nSXQ1VX1xXYBgeZiJnLP//v7CzNhGZIgRN2bl6e9RbY+xvc1wh6Prxc+Zqr709vhyX4F3rzwPAAABHklEQVRIx+2UwW7CMBQEzQD77MYkjgmh//+lvUAhFkplK4dWdA5W5rJStKvn+AFXCzYFUNcJwmSUXh+ofgBiBIZelF4fiBKBlAgkyWzp7Ou4OIBu9ODHDnQ+69lhV8fJgWGelOQNw/ulNwRaP4BiFAy9UfqhEgcxILoOEaJQ4Q2lQJgNbA6gadKz0xb4ai4351iJgw7AB7h9Lr2hlOtjLlej9IbZrA+7IRDyaGBjBs2znr2pFMMPKGkwjBCW3hDo+3wfcu49pTdcm2LYhTcdhxANLD6G/e20lbI27IbATJJ8kBKZlMgkcfeG4/DyDj68oRTvgdsjSq8O/PxYp/qXT7tNOW0feNlvysW9Ib+/5c0DjxvzB1o+bMz/cXgHvgD4OyGtUE286gAAAABJRU5ErkJggg==", "au": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAMAAABevo0zAAAAXVBMVEXkACvv8fZ+jrMIKG4OLHFBWY9Va5sBIWn////rQGD4v8ntvMkqRYGAkLR2h64zTYdKYZX3+Pujr8keO3rX2+e7w9fwcIiPnb0CImrr5exgdKGWo8H6z9erts7yzddHEiheAAABrklEQVRIx+2VyZKEIBBEQVASGwH3trf//8w5uAu2xAzHqYMRlvCiCrJSInOAJlzMkYEQQpAtCZ7cJJG5CAwiicwBqrkfyPVtXBEMTKYNc5U7IF+/BgMFL3bIDXDFFdy39373AsUeuQCvcEKk6Qlwh3yMwMcljlVtWzEXmI5hq08nuxdQjsBheqvstMBt+An0btMEThBCPFlnp9KAVi4wNNye66SoRUwgE4JFBZ7oMDrw15eyFST3yaYEXp3shhE4vX3OZbO6R//uC0fYFMglkbdV2HPmKGx34CrgcRi9BbcbPR+ScZvy/eXaFuVbbc1hgzuYgwfZDkN7qNDoTYYU5bRJ++xLz0g9H1gFHCe4FpuaybY6n8HOVc4DZ8syVd9ks8d5fwEUyOVSjrX1d4P9WxgTF6goVXErfD4jtxx0hkpFBhZJRGCaMdE0gmVpJCBr6BuoaMNitZyO9meinSFvAKDhkYAsoWOFVF/3zNgl8K503wJA2+urppnKrGIBsjEoS4Qo8UlpH6LDDNZuzOZ8jBugMQFAnQmR6WsgM8NgQlqul8f3uNfG1PH98B8oxA8n5FdQBY0ijQAAAABJRU5ErkJggg==", "at": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1AgMAAACrRoTXAAAACVBMVEXIEC7////bYHQgqVWYAAAAH0lEQVQ4y2NgGAW0B6uwAIZQLGBUkMqCWEN+FNAeAAA7xIt1Gd2jZQAAAABJRU5ErkJggg==", "ca": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAoCAMAAABevo0zAAAAQlBMVEX/AAD/R0f/Y2P/29v/6Oj/Cgr/VFT/////Gxv/cnL/h4f/lZX/7+//srL/oKD/XFz/zs7/ycn/NTX/eXn/+Pj/u7s/V1YHAAABDUlEQVRIx+WWy3LDIAxFL0/xsgHb+f9f7aLO0KR2xgEt0qlWwNWcAWkkBBwYXTRctT8JVIoZmDMvUAGKFZiBzAXUmkgBgPpeDwOT8ckCQE4eiePJrgmOJYa2CZYFGJoQWIBTE27DwBqIdBMSUai9QB8LkUX8kRVHFGGJSvQdQAmYBcBM4n4uaAawGEB2AG/33dyA8TGYb8bQnDuYrqTIcwf5CUDlXnk49f4Np1cxnHqeXE7v6EpfpejlWF50b+lt9ki120Ath99iGOs2z6nZ0zHQvvyj5If74VOq3Siwwgk/121dtzp74VAGgXr/52Lc/0DNNIqEwDzbrCsz0HtmoJTMQGuZgUL8uxn7MvAL2t0iyxNQ808AAAAASUVORK5CYII=", "fr": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1BAMAAAAkBnF3AAAAD1BMVEX///8AJlTOESbeYG5Wb42QNrxKAAAAJ0lEQVRIx2MQRAYODEiAWQkZMIwqHFU4qnBU4ajCUYWjCkcVUkEhAIQklyN0REMMAAAAAElFTkSuQmCC", "cl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1BAMAAAAkBnF3AAAALVBMVEUAMqD////aKRzsk41Wd8BtLV3V3e+dsNs8YrcZRqnEz+n19/zu8flvi8mYT21aZe5QAAAAcklEQVRIx2NgQAaOgjgBw0hWyE6swh5iFRY2EKnwYAExCnnTlgnuWraCCBO9gQyxCUQo5FwoKHiBKDc2CsoQ55lCacEGohTudigsIEYhSyYDSwIxCjmAeOZoCqdIYSgyeGyMEzAoEQlGFY4qHFU4ghUCAOlD1cGIdtceAAAAAElFTkSuQmCC", "no": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA6BAMAAADVUMOiAAAAIVBMVEUAIFu6DC/////MSWNBWYV/j6x0haXTZHrGN1T//v7ei5sR6cc6AAAAWklEQVRIx2MQhAMJJTUGBgYnpUJBbIBhVOGowlGFpCk0hgNzqMLFxtgAgxISgCjECjRpoDAUCYQAFbKGYgcMIxO4IAEHIJ/FBTsYyCgkOpmNZtdRhaMKaaMQAO8ZzJXM+UJqAAAAAElFTkSuQmCC", "pt": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1CAMAAADh9px2AAAA+VBMVEX/AAAAZgD////8AAABYgDY1wD3AQDf3gD6+vvR0QLpBABbfL7BxgCwvgCZsADZfADueXd5nwJslgCSqQCiuADv7gAAXADIzQDyGQ/zOjfdZVDWvAA4fQDn5wDBYgDvgX/vTkvJUgDeXUHTjwC/hADOggisvN7mOAHdUALXpgDUxQDBrwPMdQDTmgDrXFdzj8eEogDZhwDUZgDZbQDZrwC5iVS5ewDdgldViQDfXwDG0eiVqtXsamX8/ADcIgCii1neeWLRoQDMjlTLwgD//wC3ngDXnHzb4vDst7XrpqPi6PTTqljfxlmmtWbKtFIYbACDfUWaeVTIRABJHBxHAAACP0lEQVRYw+3WV5PaMBAAYIEsyXKv2NjY2Mamdwh3cNxxhevp///HRE6YvGYieEhm2NHo8Zu1tdIuqPwhwN/GGTyDZ/BfBAV8QlCoWJb9uFhL8CSgYKmIUOUhRLS3xseDlwpRp42a1pIkPSTLzrGgHakNgaWptVhycN0ni+NAJ9p9+1DG/f0FiyC4j2ZHgILlqVmcYghxHJd7GgcDGvODNvG0LM/Z4eI8Lz85z4PhgxJDTrCGrvduNpz79Xq9KNjmzxfZ99wbSHygYFEPRWMAmuIhDADGo1mP3HBmqCHkKgkDq9WqLIvVaglKQEI6Z4aeZnpRAg9g9QBCuOxhLvALmlqOl6XdEmy3S7CbBuGdPupLXOAlpaptZqtVs331dsVW21itguEoROiGC5wqdq0mZEXRnEw2sryRJ0ZRBBhLd96KL0OkUGeaQNhsy+JkIsptA8LxsBX2vZTvUIhmaSorG4P9vs2GbVsAti19MUIS5yk7QkUIAEgOZSPWAbjo+XgZYt46rFWEHfQ7L7/K5rXj44/XYYfMOAu7EdkOpfX5UH8Rn5/FV304TwbXe4o6vHdZQZ5jfk3vdJgYRgL0UcoSdPe8d7lSMani2Je73wl1b1sDqrgx/wNru6pC0Oetzx4s6G/f+4g+RI+QHxQcV2uYpvnp6fb26b3QF92eO4NH9RQzUsqeUrNbrInC7pLMj+16DZU45s+u5+tLMro5UV9GSr9PUK+LTzM5CNZUHehrCZ9ytoEnnG3OA+cZPIP/D/gDi5JASRpy9TcAAAAASUVORK5CYII=", "jp": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1CAMAAADh9px2AAAAOVBMVEW8AC3ILFHUW3jbdY3DG0PghpvmoLH////kl6n55ur22uC/Czb+/Pzxy9TKNlntu8fPSWnrsb7MP2AZmjhmAAAA40lEQVRYw+3Wyw6EIAwF0PK0vETn/z92Nm6M0rGFZBZy1+SEQCgXlsGBCU7wtWDcvXN+j2PA4BQcUS50g1HDKTr2gR4uwR7QwU2cHNRwGyMFPTSCMrBAM0UCZtsGbRaAHoh4AbhS4MoHI5AJbNDRILLBjQY1G1xp8MMGLQ1aLpjhR/K/d7goGlSjb3ljg4YGHRssNBj5b1mJjpAAUfTyqHlIbHHNoomdWl4qg/8UL/31zOBfr3Ex2NMc6uUcU+3rNsGcyGR+1aUH7Qv1MXmsxv72daAVsYZHS5822DxL+wRfDX4B50xfz1QVWiYAAAAASUVORK5CYII=", "br": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA4CAMAAABdaI+oAAAAw1BMVEUAlED/ywAwJoEHlj4SmDs3LHv7yAKnuBZYpypCoi5trCXtyATixQYgmjf9ygG8lSk2LYT0xwQyKIE+NIdNPW5MRJGKsh25uxHHvg4vnjPWwgpmX6JFN3OsiDNgTWJeV5y74syKbUjYrBh8da5VRGmdu7vX7OGopsql2rzJnyGMhre0tdDI59aZtRp6riKVkL2V0rBWUJj4/PpaUpq018h5fKppwI7Q3d7Mx8CNpa58iqulycCjkISAdpbVrS9uaKTPuH6BIXwtAAACKElEQVRYw+1XaXOiQBDNtGJAUUaORMUDRQHFRI3mzm72//+qpYZhist1RKitVPm+WGrXq+7pN697bm6uuCJCrVYunyTLUol09VsU4LZeFp/YQgQtsRS69j1iuG9fztfsohi6zQvp+j2UQq9/iVbuOiiDzl1hBUkDwtBYTse6IOjj6bJBfhgUU1D9IaQbDYFhOAopHwooSJRJfYoOCegKOQVZLCRlhBQBUhCU8J/zZN6kUlYgB5Sxxa+gdqSVmZBHKMxou3t8Mq89NihfYw65mLOARw4F9QdMcSM4ghELGfTPkHL3fbE4bA+fi/fNs4njhMMur8wlOXYl/ljW1vLWznb99PLkLD522M2mGChIOqkVii/b3BsYG3vT/nBf15538E1KOE0EHlNQZHsRxuDGyjRdxwvynJAv42RkrlHGbS/EMN0L03deLEKpp2OzRpm0PYKMCCeq4QeHGuQtZIIzRvkPwlWcdOdvnU+Dg/BUyapKP8FeW9av0yXnNgUwaFG5E8ZtvHpvHE3JyKYzBdhQPtWIV47dNy7ZpIW9NOygwlV4RzRGt9Iw/OYTdurqdeYxpugMg+K1/fycCRMzB+KGz0BStG1W8CZyRB5zSNhXmCL4lEkzQd1puw2wBLns67jBYgzfGGvMYFGvfeEI0FYwMYuMgLwhRZtiGMWGFBujaJYeo2G9svj/B335q0gFy1L561wFC2cFK3H5S3sFz4ryHz4VPM2u+NH4C4s2LLeHO8TWAAAAAElFTkSuQmCC", "mx": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAuCAMAAACI524uAAAAvVBMVEX////OESYAaEfeYG5Wm4VoPyX8+vL29PFySSzp59vV171SMR2SYjvMzbHi3byxs4nJxaCafFv9/fykqXmFUi6ciG/F39+jbkfAqpKQlVvn7ez779rRsY1zUDg7iIe9v5urekzp1JKnlYx6WT7avGm6qnvMoGEff4LEubT15si/l225h1Bdm53PycPQsVmJtrSyz8t0ra3g0cfPrqp4zON8a2Gux7xCvdQ7d3z3taH0mYzcj56bsLXqj49sj38YYbFcAAABMElEQVRIx+3VRXbFIBQGYCo4JCHuLs9d6vtfVlfwJiWDDvgX8J1z4Qp4fphX8DAvTw8DDGhAAxrw7yBy6zqKTjOBLkV5HAuf+2oekFl5VEdKcAjbOUCXOn2/XnWCQw5Ps7whHpwxKiDhBAp90G1o5axqwaFPfJ8sZihZDiBfCyJURyCMNUGMEGZD3xREkGDbqm4BkBZos+U7k7vdyi84jHF7pdLTAy38ebODZq0Ih0WQtriqtMClBTbT4TvDeNtdSRFIwDItENkyPZZvm7ej2vXbw0dWJVjvlysPZeF+P01lWW6mL+TZmm2DGgeEl0uelz/hcQ+YhbQb2/PS8D6OaryHwE5S/UmhtrUM4yAYDtKqrDlmGTEvcW5nmSQ0m2fBupiy84JKao6UAQ1owP8D/gJ9tyjbzL3r/gAAAABJRU5ErkJggg==", "es": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1CAMAAADh9px2AAAA3lBMVEX6vQCtFRnnkwabMRKZPA30tQH4uwGXKhDuswC+OxmrqKnjqQOuAyOcSQZ6bh+2TQ6bXAjFlwrvrQTSpyHnnQWzpXigIBCqoY5EZHlqbkeKVBK6ZCKHLxKoggWrWl/Sr0qUFBe8jKamiSDTnhKfUzLjsh/OWwo8MHOrcA6sKxiRdAmyXUfSZauEf1KvjHjccwvLhg+1rZixCiCjFB9BWGODIA7Zggeynaf5vwtvf2zJfwarbly2GxyyiwSuREt5G02qMkCjgCmvl4dxRwB7XgClO0cQP5Wpdl68fpO9fp8nzyHlAAABfklEQVRYw+3Wx26DQBAG4MVb6RhMM8Vg494r7o5byvu/UC5RTrktUpSI/7aXTzPSzGqAUHBACZZgCf4PsFJwwF9OtVBtyyxNbm+L4nDLauFIlq2WXFC300BfXBUxmFZJIWBPWTiC03ccRS+maxktIUWUOmjPj5m6iIFsDAbGQDNmANT2JifY6+HKxkAhzXpXyyKzqMUHsijCupKslaEkTdwbO0W8A2nbRFfu92T4no5SlzXsNp9H5jbRk8djPcxHo9xlDYkT3JxfxL6iackwl0apKwh9EXMtyTF+24jrgZZ0L+lH6naCuN/hqlC8HTr6Mgy7q1Us5W5NlPgqBDhWpnVKw+7q1TFUVFs8+caGiOcJqUMIl90LRQiyRnyscYmduU3qEEIEVUNTEWtIAeYemy9QrSNkco+N3Gwyg0KIMlWAKsKnJuemjH2/aYYUoskTITizfM3nA33PGwM5yMa73SGrgKrnedyfLAEAYGYy/P36zRR+OZTnXAmWYAn+lE9C+ywNWkwjFAAAAABJRU5ErkJggg==", "py": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAsCAMAAADFL88lAAAASFBMVEXVKx7k5+XR0dHs8O3fYFbW1tbFxcUAOKj///9Aar67vLvb29taoXOvr6+bm5tsqoKKvZ38/PqZx6jz5ov05Hm53Maq0bfV59E7LjpjAAAAkklEQVRIx+3UXQ4CMQhG0QLCVPrfGXX/O3UDPmjyxSfuAk7SAE0piqLoL93ApQzuO5DYjAkHshazoooCuXhrbK0oBiQ1n0LTuxIEZOu7rrVrV4aA5lZf17Wqm4FAHc/zlNHcUE9+DFl1NGbQUFxoz0kOGkrWIkIiglqbnFULEXCx8af30+dwB5cOcAEGGGCAH3sDN8VFzxD+8WwAAAAASUVORK5CYII=", "ch": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAABQAgMAAADzfxo+AAAADFBMVEX/AAD/////gID/wMCov4oYAAAANklEQVQ4y2NgGAWUgqmhoWGjgrQTZFoFBFdDQ8NBdANUkDEUCTiMCmIXxBp0owmMXoKjgFQAAH/3gHGvQgbmAAAAAElFTkSuQmCC", "de": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAwAgMAAAD7ixVkAAAACVBMVEUAAADdAAD/zgDGIigcAAAAG0lEQVQoz2NgGAVUBaFYwKgg+YKrsIBRQbIFAbpUPtBQ8ZOVAAAAAElFTkSuQmCC", "se": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAAyAQMAAADx486/AAAABlBMVEX+ywAAUpP1seVEAAAAGUlEQVQoz2P4//9/g/x/EGAYdkz6gmEckgAAyVeo4S7DWgAAAABJRU5ErkJggg==", "uy": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAFAAAAA1CAMAAADh9px2AAAAV1BMVEX///8AOKi/zek/ab1/m9P8+vnp3cr28u2teRbgsRCSWQbQoBnEkQ6zhCahaw27k0jFo2TSt4rv6N3fyqagtd/5zhTgwGPuwRKDSADs2afZsDeAnNTQ2u9YeupwAAABXElEQVRYw+2VyVJEIQxFYyuQgTDavKH9/++UZ6vltoWFVb6zg8WpBG4A4GQizgBkC2DNHJ+JDiBaSGmODow2MFhd2I5q77uvTw/zJUwFKm4utHoIj84HhUW7TSq34K3TCMNCyNgwCNNKmcV99vxbYSnGGEViZQq4ii0R04jQxbjvjZG8UPcps5SP7FyeH+Yzgilw8Ex0XRbx7Hc3HOquRCG/kCfUZN1YuHP0B72+XuEVmTlorAPCYnNEXv31Sl1JtLdqy2DXrgnKQkILdXW0o4foBFn7Efb6/CriA5aP7cvD3HU5aq609nvh0G/Z2mKTGcihqdU44eRZVl2bKoyPnkloW1DhnfOmeVyYkzEtWMHNI5RYRoXmeK92NRJhw3pfDr42Ha0Q81Hs987by6Pcfvhsn410/Cl20id15GQ40P+S28tUbvA0mVM4QXiZzDk3f5HnyZyj9xeFJ/+Ad9DTGzx1TQf9AAAAAElFTkSuQmCC"};
+function flag(country){
+  const codes=country==='США / Канада'?['us','ca']:[flags[country]];
+  return codes[0]?codes.map(code=>`<img class="flag" alt="" src="${flagImages[code]}">`).join(''):icon('trophy');
+}
 function grouped(events){
   const groups=new Map();
   for(const e of events){
-    const group=e.league+' · '+e.country;
-    if(!groups.has(group))groups.set(group,[]);
-    groups.get(group).push(e);
+    const key=e.competitionId?e.kind+e.competitionId:e.id.split(':')[0];
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(e);
   }
-  return [...groups].map(([key,rows])=>'<h3 class="eyebrow">'+esc(key)+'</h3>'+rows.map(e=>card(e)).join('')).join('');
+  return [...groups].map(([key,rows])=>{
+    const e=rows.find(r=>r.league!=='Футбол')||rows[0],open=opened.has(key);
+    return `<section><button class="row competition" data-do="league" data-v="${esc(key)}" aria-expanded="${open}">${flag(e.country)}<span>${esc(e.league==='Футбол'&&e.competitionId?'Футбол · '+e.competitionId:e.league)}<small>${esc(e.country)}</small></span><small>${rows.length}</small>${icon('down')}</button>
+      ${open?'<div class="list fixtures">'+rows.map((r,i)=>card(r,false,false,i)).join('')+'</div>':''}</section>`;
+  }).join('');
+}
+function rank(e){
+  const key=e.id.split(':')[0];
+  return (e.live?100:0)+(followed(e.home)||followed(e.away)?20:0)+
+    (['soccer/uefa.champions','soccer/fifa.world','soccer/eng.1','soccer/esp.1','soccer/ita.1','soccer/ger.1','soccer/fra.1','hockey/nhl'].includes(key)?10:0)+
+    [e.home,e.away].filter(t=>crests[t.name]).length*4;
 }
 function home(){
-  const events=filtered(state.events),first=state.tab===0&&!Object.values(state.filter).some(Boolean)?events.shift():null;
-  const list=state.filter.sort==='league'?grouped(events):events.map((e,i)=>card(e,false,false,i+1)).join('');
-  const count=Object.values(state.filter).filter(Boolean).length;
-  return header()+`<div class="title row"><h1>${tabs[state.tab][1]}</h1>
-   <button class="action" data-do="month">${fmt(state.day)}${icon('down')}</button></div>
-   ${week()}${first?card(first,true):''}
-   <div class="section row"><h2>${first&&events.length?'Ещё матчи':'Матчи'}<span>${events.length||Number(!!first)}</span></h2>
-   <button class="action" data-do="filters">${icon('sliders')}Фильтры${count?' · '+count:''}</button></div>
+  const events=filtered(state.events),schedule=state.tab===1;
+  if(!schedule&&!state.filter.sort)events.sort((a,b)=>Number(b.live)-Number(a.live)||a.day.localeCompare(b.day)||rank(b)-rank(a));
+  const first=!schedule?events.shift():null;
+  const list=schedule||state.filter.sort==='league'?grouped(events):events.map((e,i)=>card(e,false,false,i+1)).join('');
+  return header()+`<div class="title row"><h1>${schedule?'Расписание':state.all?'Неделя':state.day===today()?'Сегодня':fmt(state.day)}</h1>
+   <button class="text whole" data-do="week" aria-pressed="${!!state.all}">Все за неделю</button></div>
+   ${week()}<div class="controls">${segment('sport',[['','Все'],['football','Футбол'],['hockey','Хоккей']],state.filter.kind)}<button class="broadcast" data-do="live" aria-pressed="${state.filter.status==='live'}">LIVE</button></div>
+   ${first?card(first,true):''}
+   <div class="section row"><h2>${schedule?'Лиги':first&&events.length?'Ещё матчи':'Матчи'}<span>${schedule?new Set(events.map(e=>e.competitionId?e.kind+e.competitionId:e.id.split(':')[0])).size:events.length||Number(!!first)}</span></h2>
+   <button class="action" data-do="filters">${icon('sliders')}Фильтры</button></div>
    <div class="list">${list}</div>`;
 }
 
@@ -895,7 +653,7 @@ function footer(){
   return `<button class="source" data-do="refresh">${icon('refresh')}${'ESPN'+(state.updated?' · '+timeOf({date:state.updated}):'')} · Обновить</button>`;
 }
 function agenda(){
-  const count=Object.values(state.filter).filter(Boolean).length;
+  const count=!!(state.filter.country||state.filter.league||state.filter.query||state.filter.sort||state.filter.status==='next');
   let html=home();
   if(count){
     const summary=[state.filter.query,state.filter.country,state.filter.league,
@@ -906,7 +664,7 @@ function agenda(){
   }
   if(!state.events.length&&state.busy)return html+empty('Загружаем расписание','');
   if(state.err&&!state.events.length)return html+empty('Нет связи с ESPN','Проверьте подключение и повторите попытку.','refresh','Повторить');
-  if(!filtered(state.events).length)html+=count?empty('Матчей не найдено','Попробуйте другие условия.','reset','Сбросить фильтры'):empty('На эту дату матчей нет','','month','Выбрать дату');
+  if(!filtered(state.events).length)html+=count?empty('Матчей не найдено','Попробуйте другие условия.','reset','Сбросить фильтры'):empty('Матчей нет','', 'reset','Показать все виды спорта');
   return html+(state.err?'<p class="alert">'+esc(state.err)+'</p>':'')+footer();
 }
 function favorites(){
@@ -938,83 +696,84 @@ function profile(){
     <h3 class="eyebrow">Избранное</h3><div class="panel compact">
     ${['Матчи','Команды'].map((name,i)=>`<button class="option row" data-do="savedTab" data-v="${i}">${icon(i?'profile':'star')}<span class="name">${name}</span><small>${i?state.teams.length:state.saved.length}</small>${icon('next')}</button>`).join('')}</div>`;
 }
-function summaryOf(data,e){
-  const map=new Map();
-  const names={possessionPct:'Владение мячом',totalShots:'Удары',shotsOnTarget:'В створ',wonCorners:'Угловые',foulsCommitted:'Нарушения',yellowCards:'Жёлтые карточки',redCards:'Красные карточки',offsides:'Офсайды',saves:'Сейвы'};
-  for(const team of data.boxscore?.teams||[]){
-    const idx=team.homeAway==='home'||String(team.team?.id)===String(e.home.id)?1:2;
-    for(const v of team.statistics||[]){
-      const key=v.name||v.label;
-      if(!key)continue;
-      if(!map.has(key))map.set(key,[names[key]||v.label||key,'—','—']);
-      map.get(key)[idx]=v.displayValue??v.value??'—';
+// Accept only published prices, never opening prices or synthetic odds.
+function prices(comp,e){
+  const out=[];
+  for(const row of comp.odds||[]){
+    const book=row?.provider?.name;
+    if(!book||row.suspended||e.live&&row.isLive!==true||!e.live&&row.isLive===true)continue;
+    for(const [market,keys] of [['moneyline',['home','draw','away']],['total',['over','under']]]){
+      // NHL moneyline includes overtime. Only use regulation markets here.
+      if(e.kind==='hockey'&&row.regulationOnly!==true)continue;
+      for(const key of keys){
+        const q=row[market]?.[key]?.[e.live?'live':'close'];
+        if(!q||q.suspended)continue;
+        const american=Number(String(q.odds).replace('−','-'));
+        const dec=Math.round((american>=100?1+american/100:american<=-100?1-100/american:0)*100)/100;
+        const line=Number(String(q.line).replace(/^[ou]/i,''));
+        if(dec<=1||!Number.isFinite(dec)||market==='total'&&!(line>0&&line%1===.5))continue;
+        out.push({key,book,dec,line:market==='total'?line:null});
+      }
     }
   }
-  const events=(data.keyEvents?.length?data.keyEvents:data.scoringPlays||[]).map(ev=>({
-    side:ev.team?.id==null?'':String(ev.team.id)===String(e.home.id)?'home':'away',
-    time:ev.clock?.displayValue||ev.time?.displayValue||'',
-    name:ev.participants?.[0]?.athlete?.displayName||ev.text||ev.shortText||'',
-    type:ev.type?.text||ev.type?.description||ev.type?.name||''
-  }));
-  return {events,stats:[...map.values()],venue:data.gameInfo?.venue?.fullName};
+  return out;
 }
-const summaries=new Map();
-async function detailsFor(e,renew=false){
-  if(e.snapshot||(!renew&&summaries.has(e.id)))return;
-  for(const host of API_HOSTS)try{
-    const r=await timedFetch(host+'/'+e.id.split(':')[0]+'/summary?event='+encodeURIComponent(e.rawId));
-    if(!r.ok)continue;
-    summaries.set(e.id,summaryOf(await r.json(),e));
-    break;
-  }catch{}
-  if(!summaries.has(e.id))summaries.set(e.id,{events:[],stats:[]});
-  if(state.match?.id===e.id){
-    if($('analysis'))$('analysis').innerHTML=analysis(e);
-    if($('venue'))$('venue').textContent=summaries.get(e.id)?.venue||e.venue||'';
+function predictions(e){
+  const hockey=e.kind==='hockey',a=e.live?Number(e.home.score)||0:0,b=e.live?Number(e.away.score)||0:0;
+  const clock=String(e.displayClock||e.detail).match(/(\d+)(?::(\d+))?/);
+  const elapsed=hockey&&clock&&e.period?e.period*20-Number(clock[1])-Number(clock[2]||0)/60:
+    /half.?time|^HT$/i.test(e.detail)?45:Number(clock?.[1]||0);
+  const left=e.live?Math.max(.01,Math.min(1,1-elapsed/(hockey?60:90))):1;
+  const model=buildForecast(e);
+  const [x,y]=model.lambda.map(v=>v*left);
+  const grid=[];
+  for(let i=0;i<18;i++)for(let j=0;j<18;j++)grid.push({h:a+i,g:b+j,p:poisson(x,i)*poisson(y,j)});
+  const quotes=e.prices||[];
+  const totals=new Set([Math.floor(a+b+x+y)+.5,a+b+.5,...quotes.filter(q=>q.line>a+b).map(q=>q.line)]);
+  // Use the three-way market as a prior only if all three sides are available.
+  const sides=['home','draw','away'].map(k=>quotes.find(q=>q.key===k));
+  if(sides.every(Boolean)&&sides.every(q=>q.book===sides[0].book)){
+    const norm=sides.reduce((n,q)=>n+1/q.dec,0);
+    const group=c=>c.h>c.g?0:c.h===c.g?1:2;
+    const mass=[0,0,0];
+    grid.forEach(c=>mass[group(c)]+=c.p);
+    const weight=model.hasForm ? .45 : .7;
+    for(const c of grid){
+      const k=group(c);
+      c.p*=1-weight+weight/(norm*sides[k].dec*mass[k]);
+    }
   }
-}
-function analysis(e){
-  const data=summaries.get(e.id);
-  if(!data)return '<div class="empty">Загружаем сводку…</div>';
-  if(state.sub===1)return data.stats.map(([name,a,b])=>{
-    const x=parseFloat(a)||0,y=parseFloat(b)||0,ratio=x+y>0?Math.max(0,Math.min(100,x/(x+y)*100)):50;
-    return `<div class="stats"><div class="row"><b>${esc(a)}</b><small>${esc(name)}</small><b>${esc(b)}</b></div>
-      <div class="tracks"><i style="width:${ratio}%"></i><i style="width:${100-ratio}%"></i></div></div>`;
-  }).join('')||'<div class="empty">Статистика пока не опубликована</div>';
-  let h=0,a=0;
-  return data.events.map(ev=>{
-    if(ev.side==='home')h++;else a++;
-    return `<div class="line row"><div class="group"><time>${esc(ev.time)}</time>${ev.side?badge(e[ev.side]):''}<div><b>${esc(ev.name)}</b><small>${esc(ev.type)}</small></div></div></div>`;
-  }).join('')||'<div class="empty">Событий пока нет</div>';
-}
-// Independent Poisson goals for the remaining regulation time.
-function livePrediction(e){
-  const hockey=e.kind==='hockey',clock=String(e.displayClock||e.detail),parts=clock.match(/(\d+)(?::(\d+))?/);
-  const a=Number(e.home.score),b=Number(e.away.score);
-  const elapsed=hockey&&parts?(e.period*20-Number(parts[1])-Number(parts[2]||0)/60):
-    /half.?time|^HT$/i.test(e.detail)?45:Number(parts?.[1]);
-  const remaining=1-elapsed/(hockey?60:90);
-  if(!Number.isFinite(a+b+remaining)||remaining<=0||remaining>1||hockey&&!e.period)
-    return '<div class="panel">Недостаточно данных для прогноза в основное время</div>';
-  const model=buildForecast(e),[x,y]=model.lambda.map(n=>n*remaining);
-  const p=[0,0,0];
-  for(let i=0;i<20;i++)for(let j=0;j<20;j++)p[a+i>b+j?0:a+i===b+j?1:2]+=poisson(x,i)*poisson(y,j);
-  const scores=p.map(n=>Math.floor(100*n));
-  scores[p.indexOf(Math.max(...p))]+=100-scores.reduce((x,y)=>x+y);
-  return '<section class="panel"><h3>Исход в основное время</h3>'+['Победа · '+e.home.name,'Ничья','Победа · '+e.away.name].map((label,i)=>
-    '<div class="row line"><span>'+esc(label)+'</span><b>'+scores[i]+'%</b></div>').join('')+
-    '<small>Модель Пуассона · счёт и оставшееся время'+(model.hasForm?' · форма за сезон':' · базовые темпы голов')+'</small></section>';
+  const options=[];
+  function add(key,label,test,line=null){
+    const price=quotes.filter(q=>q.dec>1.5&&q.key===key&&q.line===line).sort((a,b)=>b.dec-a.dec)[0];
+    const probability=grid.reduce((sum,c)=>sum+(test(c.h,c.g)?c.p:0),0);
+    if(probability>0)options.push({label,test,price,probability,market:line?'total':'result'});
+  }
+  add('home','Победа · '+e.home.name,(h,g)=>h>g);
+  add('away','Победа · '+e.away.name,(h,g)=>h<g);
+  add('draw','Ничья',(h,g)=>h===g);
+  for(const n of totals){
+    add('over','Тотал больше '+n,(h,g)=>h+g>n,n);
+    add('under','Тотал меньше '+n,(h,g)=>h+g<n,n);
+  }
+  const pairs=[];
+  for(const r of options.filter(o=>o.market==='result'))for(const t of options.filter(o=>o.market==='total')){
+    const joint=grid.reduce((sum,c)=>sum+(r.test(c.h,c.g)&&t.test(c.h,c.g)?c.p:0),0);
+    if(joint<.02)continue;
+    const quality=joint+.25*(r.probability+t.probability);
+    pairs.push({items:[r,t],score:quality+Number(!!r.price)+Number(!!t.price)});
+  }
+  return pairs.sort((a,b)=>b.score-a.score)[0]?.items||[];
 }
 function detail(e){
-  const played=e.completed||e.live;
-  return `<div class="heading row">${btn('back','Назад','back')}<h2>Прогноз на матч</h2>${btn('quick','Команды и действия','sliders')}</div>
+  const picks=predictions(e);
+  return `<div class="heading row">${btn('back','Назад','back')}<h2>Прогноз на матч</h2><span class="spacer"></span></div>
     ${card(e,true,true)}
-    <div class="sub">${fmt(e.day)} · ${timeOf(e)}
-    <div class="center" id="venue">${esc(e.venue||summaries.get(e.id)?.venue||'')}</div></div>
+    <p class="sub">${fmt(e.day)} · ${timeOf(e)} · Основное время</p>
     ${e.snapshot?'<button class="primary" data-do="jump">Открыть дату матча в расписании</button>':
-      played?livePrediction(e)+segment('sub',[[0,'События'],[1,'Статистика']],state.sub)+'<div class="panel enter" id="analysis">'+analysis(e)+'</div>':
-      '<div class="panel" id="forecast-body"><h3>Прогноз до матча</h3><div class="minimal-picks"></div></div>'}
-    <h3 class="eyebrow">Команды</h3><div class="panel compact">${teamToggle(e.home)}${teamToggle(e.away)}</div>`;
+    picks.map((p,i)=>`<section class="panel pick enter" style="--n:${i+1}"><b>${esc(p.label)}</b>
+    ${p.price?'<strong>'+p.price.dec.toFixed(2).replace('.',',')+'</strong><small>'+esc(p.price.book)+'</small>':''}</section>`).join('')}
+    ${!e.snapshot&&picks.some(p=>!p.price)?'<p class="sub">Доступных котировок выше 1,50 меньше двух</p>':''}`;
 }
 function render(still=false){
   document.documentElement.dataset.theme=state.theme;
@@ -1022,16 +781,7 @@ function render(still=false){
   document.querySelector('meta[name=theme-color]').content=bg;
   $('app').classList.toggle('still',still);
   $('app').innerHTML=state.match?detail(state.match):state.tab===2?favorites():state.tab===3?profile():agenda();
-  $('tabs').hidden=!!state.match;
   nav();
-  if(state.match&&$('forecast-body')){
-    const e=state.match;
-    state.activeForecast=e;
-    if(!e.live){
-      updateRecentForecast(e,buildForecast(e));
-      loadRecentForecast(e).catch(()=>updateRecentForecast(e,buildForecast(e)));
-    }
-  }
   if(tg){
     const hex='#'+(bg.match(/\d+/g)||[]).slice(0,3).map(n=>(+n).toString(16).padStart(2,'0')).join('');
     try{tg.setHeaderColor(hex);tg.setBackgroundColor(hex)}catch{}
@@ -1058,16 +808,6 @@ sheet.addEventListener('close',()=>{
   sheet.innerHTML='';
 });
 sheet.addEventListener('click',ev=>{if(ev.target===sheet&&ev.clientY<sheet.getBoundingClientRect().top)sheet.close()});
-function month(){
-  const start=dateFromKey(monthKey),offset=(start.getDay()+6)%7;
-  const length=new Date(start.getFullYear(),start.getMonth()+1,0).getDate();
-  const days=Array.from({length},(_,i)=>{
-    const k=shift(monthKey,i);
-    return `<button class="day ${k===today()?'today':''}" data-do="date" data-v="${k}" aria-label="${fmt(k)}" aria-pressed="${k===state.day}"><b>${i+1}</b></button>`;
-  }).join('');
-  showSheet('Календарь',`<div class="row section">${btn('move','Предыдущий месяц','back','plain',-1)}<b>${fmt(monthKey,{month:'long',year:'numeric'})}</b>${btn('move','Следующий месяц','next','plain',1)}</div>
-  <div class="month">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>'<small>'+d+'</small>').join('')}${'<span></span>'.repeat(offset)}${days}</div><button class="text" data-do="today">Сегодня</button>`);
-}
 function field(key,title,values){
   return `<label class="field">${title}<select data-field="${key}">${values.map(([id,s])=>`<option value="${esc(id)}" ${id===draft[key]?'selected':''}>${esc(s)}</option>`).join('')}</select></label>`;
 }
@@ -1127,9 +867,10 @@ function feedDays(key){
 }
 const cache=new Map();
 async function scoreboard(league,key,signal,range,automatic){
+  if(signal.aborted)throw Error('Cancelled');
   const cacheKey=league.path+':'+range+':'+key;
   const entry=cache.get(cacheKey);
-  if(automatic&&entry&&Date.now()-entry.at<300000&&entry.rows.every(e=>!e.live&&Date.parse(e.date)>Date.now()+60000))return entry.rows;
+  if(entry&&Date.now()-entry.at<(automatic?300000:60000)&&entry.rows.every(e=>!e.live&&Date.parse(e.date)>Date.now()+60000))return entry.rows;
   for(const host of API_HOSTS){
     if(signal.aborted)break;
     try{
@@ -1152,10 +893,14 @@ async function scoreboard(league,key,signal,range,automatic){
           t.logo=t.logo||t.altLogo;
           if(t.logo===t.altLogo)t.altLogo=t.logo.replace('/500/','/500-dark/');
         }
+        if(item){
+          item.prices=prices(comp,item);
+          item.competitionId=raw.uid?.match(/~l:(\d+)/)?.[1];
+        }
         if(item)item.venue=raw.competitions?.[0]?.venue?.fullName;
         return item;
-      }).filter(e=>e&&(e.day===key||e.live&&key===today()));
-      if(cache.size>500)cache.clear();
+      }).filter(e=>e&&(e.day>=(key==='week'?today():key)&&e.day<=(key==='week'?shift(today(),6):key)||e.live&&(key===today()||key==='week')));
+      if(cache.size>1600)cache.clear();
       cache.set(cacheKey,{rows,at:Date.now()});
       return rows;
     }catch{}
@@ -1169,7 +914,7 @@ function syncSaved(){
   write('saved-matches',JSON.stringify(state.saved));
 }
 async function refresh(silent=false,automatic=false){
-  const version=++feedVersion,key=state.day;
+  const version=++feedVersion,key=state.all?'week':state.day;
   controller?.abort();
   state.busy=true;
   state.err='';
@@ -1178,13 +923,18 @@ async function refresh(silent=false,automatic=false){
     const signal=controller.signal;
     if(!silent&&!state.events.length)render();
     const run=controller;
-    const timer=setTimeout(()=>run.abort(),24000);
-    const dates=feedDays(key);
-    const jobs=[world,...LEAGUES].flatMap(league=>dates.map(day=>({league,day})));
-    const results=await limitedMap(jobs,10,async ({league,day})=>{
+    const timer=setTimeout(()=>run.abort(),key==='week'?90000:24000);
+    const dates=key==='week'?[...new Set(Array.from({length:7},(_,i)=>feedDays(shift(today(),i))).flat())]:feedDays(key);
+    const jobs=[world,...LEAGUES.slice().sort((a,b)=>Number(b.kind==='hockey')-Number(a.kind==='hockey'))].flatMap(league=>dates.map(day=>({league,day})));
+    const interim=new Map();
+    let lastPaint=0;
+    const results=await limitedMap(jobs,8,async ({league,day})=>{
       const batch=await scoreboard(league,key,signal,day,automatic);
-      if(batch.length&&!state.events.length&&version===feedVersion&&!state.match&&state.tab<2){
-        state.events=batch;render(true);
+      if(!silent&&version===feedVersion&&batch.length&&!state.match&&state.tab<2){
+        for(const row of batch)interim.set(row.kind+row.rawId,row);
+        if(Date.now()-lastPaint>1400&&scrollY<10&&!sheet.open){
+          state.events=[...interim.values()];render(true);lastPaint=Date.now();
+        }
       }
       return batch;
     });
@@ -1195,9 +945,13 @@ async function refresh(silent=false,automatic=false){
       const unique=new Map();
       for(const row of results.flatMap(r=>r.error?[]:r)){
         const id=row.kind+':'+row.rawId;
-        if(!unique.get(id)?.live||row.live)unique.set(id,row);
+        const old=unique.get(id);
+        if(!old?.live||row.live){
+          if(!row.prices.length&&old?.live===row.live)row.prices=old.prices;
+          unique.set(id,row);
+        }
       }
-      state.events=[...unique.values()];
+      state.events=[...unique.values()].filter(e=>e.live||Date.parse(e.date)>Date.now());
       state.updated=new Date();
     }
     if(failed===results.length)state.events=[];
@@ -1207,18 +961,20 @@ async function refresh(silent=false,automatic=false){
   syncSaved();
   if(state.match){
     const fresh=state.events.find(e=>e.id===state.match.id||e.rawId===state.match.rawId&&e.kind===state.match.kind);
-    if(!fresh&&!state.match.snapshot&&state.match.day===key){
+    if(!fresh&&!state.match.snapshot&&(state.match.day===key||state.all)){
       state.match=state.activeForecast=null;render(true);notify(state.err||'Матч больше не активен');
     }else if(fresh){
       state.match=fresh;
-      if(fresh.live||fresh.completed)detailsFor(fresh,true);
-      if(!$('forecast-body')||fresh.live||fresh.completed)render(true);
+      
+      render(true);
     }
   }else if(!silent||state.tab!==3)render(silent);
   if(sheet.open&&$('apply'))updateCount();
 }
-function selectDay(k,tab=k===today()?0:1){
-  const change=k!==state.day;
+function selectDay(k,tab=state.tab<2?state.tab:1,all=false){
+  if(k<today()||k>shift(today(),6))k=today();
+  const change=k!==state.day||!!state.all!==all;
+  state.all=all;
   state.day=k;
   state.tab=tab;
   if(change){state.events=[];state.updated=null}
@@ -1228,39 +984,8 @@ function selectDay(k,tab=k===today()?0:1){
 }
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let lastScroll=0,transition;
-function namedParts(id){
-  const node=[...document.querySelectorAll('article[data-id]')].find(el=>el.dataset.id===id);
-  if(!node)return;
-  node.style.viewTransitionName='match';
-  node.querySelectorAll('[data-part]').forEach(p=>p.style.viewTransitionName='match-'+p.dataset.part);
-}
-function morph(id,update){
-  if(reduced.matches){update();return}
-  if(!document.startViewTransition){
-    // FLIP fallback for WebViews without shared element snapshots.
-    const element=()=>[...document.querySelectorAll('article[data-id]')].find(el=>el.dataset.id===id);
-    const from=element()?.getBoundingClientRect();
-    update();
-    const target=element();
-    if(!from||!target?.animate)return;
-    target.parentElement.classList.remove('enter');
-    const to=target.getBoundingClientRect();
-    const dx=from.x+from.width/2-to.x-to.width/2,dy=from.y+from.height/2-to.y-to.height/2;
-    target.animate([{transform:'translate('+dx+'px,'+dy+'px) scale('+from.width/to.width+','+from.height/to.height+')'},{transform:'none'}],
-      {duration:520,easing:'cubic-bezier(.18,1.08,.32,1)'});
-    return;
-  }
-  transition?.skipTransition();
-  document.documentElement.classList.add('switching');
-  namedParts(id);
-  const t=transition=document.startViewTransition(()=>{update();namedParts(id)});
-  t.finished.finally(()=>{
-    if(transition!==t)return;
-    document.documentElement.classList.remove('switching');
-    document.querySelectorAll('article,[data-part]').forEach(el=>el.style.removeProperty('view-transition-name'));
-  });
-}
 function openMatch(e){
+  if(!e)return;
   lastScroll=scrollY;
   {
     state.match=e;state.sub=0;
@@ -1268,20 +993,20 @@ function openMatch(e){
     if(!reduced.matches&&app.animate)app.animate([{transform:'translateY(80vh)',opacity:.3},{transform:'translateY(0)',opacity:1}],{duration:500,easing:'cubic-bezier(.18,1.05,.32,1)'});
     scrollTo(0,0);
     $('app').querySelector('[data-do=back]').focus({preventScroll:true});
-    if(e.completed||e.live)detailsFor(e);
+
   }
 }
 function back(){
   if(sheet.open){sheet.close();return}
   if(!state.match)return;
   const id=state.match.id;
-  morph(id,()=>{
+  (()=>{
     state.match=null;
     state.activeForecast=null;
     render(true);
     scrollTo(0,lastScroll);
     [...document.querySelectorAll('article')].find(el=>el.dataset.id===id)?.querySelector('.open')?.focus({preventScroll:true});
-  });
+  })();
 }
 function toggleMatch(e){
   const on=isSaved(e);
@@ -1328,33 +1053,35 @@ document.addEventListener('click',ev=>{
       selectDay(e.day);break;
     }
     case 'team':toggleTeam(v);break;
-    case 'sub':
-      state.sub=+v;
-      document.querySelectorAll('[data-do=sub]').forEach(el=>el.setAttribute('aria-pressed',el===b));
-      $('analysis').innerHTML=analysis(state.match);
-      break;
     case 'quick':{
       const e=state.match;
       showSheet('Матч',`<div class="panel compact">${teamToggle(e.home)}${teamToggle(e.away)}</div>
         <button class="primary" data-do="quickSave">${isSaved(e)?'Убрать матч из избранного':'Добавить матч в избранное'}</button>`);
       break;
     }
+    case 'sport':state.filter.kind=v;state.filter.country=state.filter.league='';render(true);break;
+    case 'live':state.filter.status=state.filter.status==='live'?'':'live';render(true);break;
+    case 'league':{
+      const y=b.getBoundingClientRect().top;
+      opened.has(v)?opened.delete(v):opened.add(v);
+      render(true);
+      const next=[...document.querySelectorAll('.competition')].find(x=>x.dataset.v===v);
+      if(next){scrollBy(0,next.getBoundingClientRect().top-y);next.focus({preventScroll:true})}
+      break;
+    }
+    case 'week':selectDay(today(),state.tab,!state.all);break;
     case 'tab':
-      if(+v<2){selectDay(+v?state.day:today(),+v);break}
+      state.match=state.activeForecast=null;
+      if(+v<2){selectDay(+v?state.day:today(),+v,+v===1&&!!state.all);break}
       state.tab=+v;render();scrollTo(0,0);break;
     case 'today':selectDay(today());break;
     case 'date':selectDay(v);break;
-    case 'month':monthKey=state.day.slice(0,6)+'01';month();break;
-    case 'move':{
-      const d=dateFromKey(monthKey);d.setMonth(d.getMonth()+Number(v));monthKey=dateKey(d);month();break;
-    }
     case 'fav':case 'savedTab':
       state.tab=2;state.fav=+v;render();scrollTo(0,0);break;
     case 'theme':
       state.theme=state.theme==='dark'?'light':'dark';
       write('theme',state.theme);
-      if(document.startViewTransition&&!reduced.matches)document.startViewTransition(()=>render(true));
-      else render(true);
+      render(true);
       break;
     case 'refresh':pullRefresh();break;
     case 'filters':draft={...state.filter};filters();break;
@@ -1433,8 +1160,8 @@ else if(location.protocol!=='file:'&&/tgWebApp/.test(location.hash+location.sear
 }
 function autoRefresh(){
   if(document.hidden||state.busy||sheet.open)return;
-  if(state.tab===0&&state.day!==today()&&!state.match){selectDay(today());return}
-  if(state.day===today()&&state.tab!==3&&(!state.match||state.match.day===state.day))refresh(true,true);
+  if(state.day<today()&&!state.match&&state.tab<2){selectDay(today(),state.tab,!!state.all);return}
+  if((state.day===today()||state.all)&&state.tab!==3&&(!state.match||state.match.day===state.day))refresh(true,true);
 }
 setInterval(autoRefresh,30000);
 document.addEventListener('visibilitychange',autoRefresh);
