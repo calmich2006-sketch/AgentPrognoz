@@ -318,6 +318,36 @@ progress::-webkit-progress-value{background:var(--accent);transition:width .3s e
 .fixtures .league em{display:none}
 #picks .enter{animation:none}
 html:has(#loading){overflow:hidden}
+/* Quick controls use the same positions on both schedule screens. */
+.tools{display:grid;grid-template-columns:1fr 1.14fr 1fr;align-items:center;margin-top:10px;padding:3px;border:1px solid var(--line);border-radius:18px;background:var(--card)}
+.tools button{display:flex;align-items:center;justify-content:center;min-width:0;white-space:nowrap;min-height:44px;font-size:14px;letter-spacing:-.025em;font-weight:550;border-radius:14px}
+.tools svg{width:17px;height:17px;margin-right:5px}
+.tools [aria-pressed=true]{color:var(--accent);background:var(--tint)}
+.tools [data-do=reset]{color:var(--accent)}
+.tools button:disabled{color:var(--muted);cursor:default}
+.tools button:active:not(:disabled){background:var(--tint)}
+.resultsTitle{display:flex;align-items:center;justify-content:space-between;margin:19px 2px 12px;gap:12px}
+.resultsTitle h2{font-size:21px;white-space:nowrap}
+.resultsTitle span{display:inline-block;font-size:15px;color:var(--muted);font-weight:500;margin-left:7px;letter-spacing:0}
+.resultsTitle small{text-align:right;overflow-wrap:anywhere;line-height:1.35}
+.controls .segment,.week{position:relative;isolation:isolate}
+.controls .segment:before,.week:before{content:'';position:absolute;z-index:-1;pointer-events:none;transition:transform .43s var(--spring),opacity .26s var(--settle)}
+.controls .segment:before{background:var(--tint);box-shadow:inset 0 0 0 1px var(--line);border-radius:15px;left:4px;top:4px;bottom:4px;width:calc((100% - 8px)/3);transform:translateX(calc(var(--sport,0)*100%))}
+.controls .segment [aria-pressed=true]{background:none;box-shadow:none}
+.week .day:before{display:none}
+.week:before{top:0;bottom:0;left:0;width:calc(100% / 7);transform:translateX(calc(var(--day,0)*100%)) scaleX(.9);background:linear-gradient(150deg,var(--gold),var(--amber));border-radius:18px;box-shadow:0 6px 16px #d69d6324}
+.week.wholeWeek:before{opacity:0}
+.week .day small,.week .day:after{transition:color .22s var(--settle),background-color .22s var(--settle)}
+@media(max-width:375px){.tools button{font-size:13px}.tools svg{width:15px;margin-right:3px}}
+@media(max-width:345px){.tools svg{display:none}}
+@media(prefers-reduced-motion:no-preference){
+ html,.round,.panel,.match,.tools,.segment,#tabs,.competition,.option{transition:background-color .32s var(--settle),color .32s var(--settle),box-shadow .32s var(--settle)}
+ .broadcast,.whole{transition:color .28s var(--settle),background-color .32s var(--settle),box-shadow .32s var(--settle)}
+ .broadcast[aria-pressed=true]{box-shadow:0 3px 14px #d69d6326}
+ .crest.loaded img{animation:fade .24s var(--settle)}
+ .pick strong{animation:rise .36s var(--spring)}
+}
+#toast{top:auto;bottom:calc(96px + env(safe-area-inset-bottom));transform:translate(-50%,8px)}
 
 </style>
 </head>
@@ -1569,8 +1599,13 @@ function home(){
    <button class="text whole" data-do="week" aria-pressed="${!!state.all}">${icon('calendar')}Все за неделю</button></div>
    ${week()}<div class="controls">${segment('sport',[['','Все'],['football','Футбол'],['hockey','Хоккей']],state.filter.kind)}<button class="broadcast" data-do="live" aria-pressed="${state.filter.status==='live'}">LIVE</button></div>
    <div id="fixtures">
-   <div class="section row"><h2>${schedule&&!timeSort?'Лиги':'Матчи'}<span>${schedule&&!timeSort?new Set(events.map(e=>e.competitionId?e.kind+e.competitionId:e.id.split(':')[0])).size:events.length+Number(!!first)}</span></h2>
-   <button data-do="sort" class="sortTime" aria-pressed="${timeSort}" aria-label="Сортировка по времени начала матча">${state.filter.sort==='desc'?'↓':'↑'} По времени</button><button class="action" data-do="filters">${icon('sliders')}Фильтры</button></div>
+   <div class="tools" role="group" aria-label="Управление расписанием">
+     <button data-do="filters" aria-label="Фильтры">${icon('sliders')}Фильтры</button>
+     <button data-do="sort" aria-pressed="${timeSort}" aria-label="По времени начала матча, ${state.filter.sort==='desc'?'сначала поздние':timeSort?'сначала ранние':'обычный порядок'}"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${state.filter.sort==='desc'?'M6 4v16m-4-4 4 4 4-4M13 6h9m-9 6h7m-7 6h4':'M6 20V4m-4 4 4-4 4 4m3-2h4m-4 6h7m-7 6h9'}"/></svg>По времени</button>
+     <button data-do="reset" aria-label="Сбросить все фильтры" ${Object.values(state.filter).some(Boolean)?'':'disabled'}>${icon('refresh')}Сбросить</button>
+   </div>
+   <div class="resultsTitle"><h2>${schedule&&!timeSort?'Лиги':'Матчи'}<span>${schedule&&!timeSort?new Set(events.map(e=>e.competitionId?e.kind+e.competitionId:e.id.split(':')[0])).size:events.length+Number(!!first)}</span></h2>
+   <small>${esc([state.filter.query,state.filter.country,state.filter.league,state.filter.status==='next'?'Предстоящие':'',state.filter.sort==='league'?'По турнирам':''].filter(Boolean).join(' · '))}</small></div>
    ${first?card(first,true):''}
    <div class="list">${list}</div></div>`;
 }
@@ -1594,18 +1629,11 @@ function footer(){
   return `<button class="source" data-do="refresh">${icon('refresh')}${'ESPN'+(state.updated?' · '+timeOf({date:state.updated}):'')} · Обновить</button>`;
 }
 function agenda(){
-  const count=!!(state.filter.country||state.filter.league||state.filter.query||state.filter.status==='next');
+  const count=Object.values(state.filter).some(Boolean);
   let html=home();
-  if(count){
-    const summary=[state.filter.query,state.filter.country,state.filter.league,
-      ({football:'Футбол',hockey:'Хоккей'})[state.filter.kind],
-      ({live:'LIVE',next:'Предстоящие'})[state.filter.status],
-      ({asc:'Сначала ранние',desc:'Сначала поздние',league:'По турнирам'})[state.filter.sort]].filter(Boolean).join(' · ');
-    html=html.replace('<div class="list">',`<div class="filter-summary"><span>${esc(summary)}</span><button data-do="reset">Сбросить</button></div><div class="list">`);
-  }
   if(!state.events.length&&state.busy)return html+empty('Загружаем расписание','');
   if(state.err&&!state.events.length)return html+empty('Нет связи с ESPN','Проверьте подключение и повторите попытку.','refresh','Повторить');
-  if(!filtered(state.events).length)html+=count?empty('Матчей не найдено','Попробуйте другие условия.','reset','Сбросить фильтры'):empty('Матчей нет','', 'reset','Показать все виды спорта');
+  if(!filtered(state.events).length)html+=count?empty('Матчей не найдено','Измените условия или нажмите «Сбросить».'):empty('Матчей нет','Выберите другую дату.');
   return html+(state.err?'<p class="alert">'+esc(state.err)+'</p>':'')+footer();
 }
 function favorites(){
@@ -1811,6 +1839,14 @@ function render(still=false){
     }
   }
   root.append(next);
+  const sport=root.querySelector('.controls .segment');
+  if(sport)sport.style.setProperty('--sport',Math.max(0,['','football','hockey'].indexOf(state.filter.kind)));
+  const rail=root.querySelector('.week');
+  if(rail){
+    const active=[...rail.children].findIndex(x=>x.getAttribute('aria-pressed')==='true');
+    rail.style.setProperty('--day',Math.max(0,active));
+    rail.classList.toggle('wholeWeek',active<0);
+  }
   nav();
   if(tg){
     const hex='#'+(bg.match(/\d+/g)||[]).slice(0,3).map(n=>(+n).toString(16).padStart(2,'0')).join('');
@@ -1837,7 +1873,7 @@ sheet.addEventListener('close',()=>{
   document.documentElement.style.overflow='';
   sheet.innerHTML='';
 });
-sheet.addEventListener('click',ev=>{if(ev.target===sheet&&ev.clientY<sheet.getBoundingClientRect().top)sheet.close()});
+sheet.addEventListener('click',ev=>{if(ev.target===sheet&&ev.clientY<sheet.getBoundingClientRect().top)dismissSheet()});
 function field(key,title,values){
   return `<label class="field">${title}<select data-field="${key}">${values.map(([id,s])=>`<option value="${esc(id)}" ${id===draft[key]?'selected':''}>${esc(s)}</option>`).join('')}</select></label>`;
 }
@@ -1851,7 +1887,7 @@ function filters(){
     field('country','Страна',[['','Все страны'],...choices(leagues.map(l=>l.country))])+
     field('league','Турнир',[['','Все турниры'],...choices(local.map(l=>l.name))])+
     field('sort','Сортировка',[['','Сначала LIVE'],['asc','Сначала ранние'],['desc','Сначала поздние'],['league','По турнирам']])+
-    '<button data-do="apply" class="primary" id="apply"></button><button data-do="reset" class="text">Сбросить фильтры</button>');
+    '<button data-do="apply" class="primary" id="apply"></button><button data-do="reset" class="text">Сбросить все фильтры</button>');
   updateCount();
 }
 function updateCount(){
@@ -2038,6 +2074,7 @@ async function refresh(silent=false,automatic=false){
       state.busy=false;ready=true;
       $('loading')?.remove();
       if(!automatic||state.tab<2||state.match)render(true);
+      if(!silent)enterRows($('fixtures'));
       if(state.match)enrich(state.match);
       if(sheet.open&&$('apply'))updateCount();
     }
@@ -2046,14 +2083,59 @@ async function refresh(silent=false,automatic=false){
 let lastFull=0;
 function selectDay(k,tab=state.tab<2?state.tab:1,all=false){
   if(k<today()||k>shift(today(),6))k=today();
-  const changed=state.day!==k||!!state.all!==all;
+
   state.all=all;state.day=k;state.tab=tab;
   project();render(true);
-  if(changed&&!reduced.matches)$('fixtures')?.animate?.([{opacity:.42,transform:'translateY(6px)'},{opacity:1,transform:'none'}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'});
+  
   scrollTo(0,0);
 }
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-let lastScroll=0,transition;
+// Keep the navigation and the date controls fixed while the content changes.
+function animateUI(el,frames,duration=360,delay=0){
+  if(!el?.animate||reduced.matches)return;
+  return el.animate(frames,{duration,delay,fill:'backwards',easing:'cubic-bezier(.2,.94,.3,1.04)'});
+}
+function enterRows(scope){
+  if(!scope||reduced.matches)return;
+  const rows=scope.querySelectorAll(':scope > .wrap,:scope > .list > section,:scope > .list > .wrap,:scope > .empty');
+  for(let i=0;i<Math.min(rows.length,5);i++){
+    animateUI(rows[i],[{opacity:.26,transform:'translateY(12px)'},{opacity:1,transform:'none'}],360,i*32);
+  }
+}
+function afterAction(act,v,oldTab){
+  const root=$('app');
+  if(reduced.matches)return;
+  if(['date','week','sport','live','reset','apply','sort'].includes(act)){
+    enterRows($('fixtures'));
+    animateUI(root.querySelector('.resultsTitle span'),[{opacity:.25,transform:'translateY(4px)'},{opacity:1,transform:'none'}]);
+  }
+  if(['tab','savedTab','fav'].includes(act)){
+    const shift=state.tab<oldTab?-16:16;
+    animateUI($('fixtures')||root,[{opacity:.42,transform:'translateX('+shift+'px)'},{opacity:1,transform:'none'}],340);
+    animateUI($('tabs').querySelector('[aria-current] svg'),[{transform:'translateY(2px)'},{transform:'translateY(-2px)'},{transform:'none'}]);
+  }
+  if(act==='theme')animateUI(root.querySelector('[data-do=theme] svg'),[{transform:'rotate(-65deg)',opacity:.3},{transform:'none',opacity:1}],430);
+  if(act==='live'||act==='reset'||act==='week'||act==='sort'){
+    const button=root.querySelector('[data-do="'+act+'"]');
+    animateUI(button?.querySelector('svg')||button,[{opacity:.48},{opacity:1}],300);
+  }
+  if(act==='open')root.querySelectorAll('.pick').forEach((el,i)=>animateUI(el,[{opacity:0,transform:'translateY(15px)'},{opacity:1,transform:'none'}],400,140+i*65));
+  if(act==='save'||act==='team'){
+    const el=[...root.querySelectorAll('[data-do="'+act+'"]')].find(x=>x.dataset.v===v);
+    animateUI(el?.querySelector('svg:last-child'),[{transform:'scale(.85)'},{transform:'scale(1.16)'},{transform:'none'}]);
+  }
+}
+function dismissSheet(){
+  if(!sheet.open||sheet.dataset.closing)return;
+  const motion=animateUI(sheet,[{transform:'translateY(0)',opacity:1},{transform:'translateY(42px)',opacity:0}],210);
+  function close(){delete sheet.dataset.closing;sheet.close()}
+  if(!motion){close();return}
+  sheet.dataset.closing='true';
+  motion.onfinish=motion.oncancel=close;
+}
+sheet.addEventListener('cancel',ev=>{ev.preventDefault();dismissSheet()});
+
+let lastScroll=0;
 function openMatch(e){
   if(!e)return;
   lastScroll=scrollY;
@@ -2067,7 +2149,7 @@ function openMatch(e){
   }
 }
 function back(){
-  if(sheet.open){sheet.close();return}
+  if(sheet.open){dismissSheet();return}
   if(!state.match)return;
   const id=state.match.id;
   (()=>{
@@ -2075,6 +2157,7 @@ function back(){
     state.activeForecast=null;
     render(true);
     scrollTo(0,lastScroll);
+    animateUI($('fixtures')||$('app'),[{opacity:.4,transform:'translateY(-9px)'},{opacity:1,transform:'none'}]);
     [...document.querySelectorAll('article')].find(el=>el.dataset.id===id)?.querySelector('.open')?.focus({preventScroll:true});
   })();
 }
@@ -2111,6 +2194,9 @@ document.addEventListener('click',ev=>{
   const b=ev.target.closest('button[data-do]');
   if(!b)return;
   const {do:act,v}=b.dataset;
+  if(sheet.dataset.closing)return;
+  if(act==='close'){dismissSheet();return}
+  const oldTab=state.tab;
   if(sheet.open&&['date','close','today','apply','reset','quickSave'].includes(act))sheet.close();
   switch(act){
     case 'open': openMatch(findEvent(b.closest('article').dataset.id));break;
@@ -2145,6 +2231,10 @@ document.addEventListener('click',ev=>{
       opened.has(v)?opened.delete(v):opened.add(v);
       render(true);
       const next=[...document.querySelectorAll('.competition')].find(x=>x.dataset.v===v);
+      if(next&&opened.has(v)){
+        const list=next.nextElementSibling;
+        animateUI(list,[{opacity:0,transform:'translateY(-9px)'},{opacity:1,transform:'none'}]);
+      }
       if(next){scrollBy(0,next.getBoundingClientRect().top-y);next.focus({preventScroll:true})}
       break;
     }
@@ -2166,9 +2256,12 @@ document.addEventListener('click',ev=>{
     case 'filters':draft={...state.filter};filters();break;
     case 'kind':draft.kind=v;draft.country=draft.league='';filters();break;
     case 'search':search();break;
-    case 'apply':state.filter=draft;render();scrollTo(0,0);break;
-    case 'reset':state.filter=defaults();render();scrollTo(0,0);break;
+    case 'apply':state.filter=draft;render(true);scrollTo(0,0);break;
+    case 'reset':
+      state.filter=defaults();draft=defaults();render(true);scrollTo(0,0);
+      notify('Фильтры сброшены');break;
   }
+  afterAction(act,v,oldTab);
 });
 
 // A damped pull gesture, with a threshold independent of the display scale.
