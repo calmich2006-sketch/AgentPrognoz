@@ -197,7 +197,7 @@
       list.innerHTML='<div class="analysis-empty">Нет достаточно вероятных исходов с расчётным коэффициентом строго выше 1.50. Модель не будет искусственно подбирать ставки.</div>';
     }else{
       list.innerHTML=model.picks.map((p,i)=>
-        '<article class="minimal-pick"><div class="minimal-pick-copy"><span>'+esc(p.source||(p.realOdds?'БУКМЕКЕРСКАЯ ЛИНИЯ':'РАСЧЁТ МОДЕЛИ'))+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>'+(p.realOdds?'КОЭФФИЦИЕНТ':'ОЦЕНКА МОДЕЛИ')+'</small><strong>'+Number(p.fair).toFixed(2)+'</strong></div></article>'
+        '<article class="minimal-pick"><div class="minimal-pick-copy"><span>'+esc(p.source||(p.realOdds?'БУКМЕКЕРСКАЯ ЛИНИЯ':'РАСЧЁТ МОДЕЛИ'))+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>'+(p.realOdds?'КОЭФФИЦИЕНТ БУКМЕКЕРА':'БУКМЕКЕРСКАЯ ЛИНИЯ НЕДОСТУПНА')+'</small><strong>'+(p.realOdds&&Number.isFinite(Number(p.fair))?Number(p.fair).toFixed(2):'—')+'</strong></div></article>'
       ).join('');
     }
   }
@@ -333,8 +333,8 @@
       const quote=findOdds(expertPick);
       selected.push({
         name:expertPick.name,
-        fair:quote?.fair??expertPick.fair,
-        source:quote?.source??'РАСЧЁТ МОДЕЛИ · БУКМЕКЕРСКОЙ ЛИНИИ НЕТ',
+        fair:quote?.fair??null,
+        source:quote?.source??'НЕТ ПОДТВЕРЖДЁННОЙ КОТИРОВКИ',
         expertProbability:expertPick.probability??expertPick.prob,
         realOdds:Boolean(quote)
       });
@@ -348,7 +348,7 @@
         const quote=findOdds(pick);
         selected.push({
           name:pick.name,
-          fair:quote?.fair??pick.fair,
+          fair:quote?.fair??null,
           source:quote?.source??'РАСЧЁТ МОДЕЛИ · БУКМЕКЕРСКОЙ ЛИНИИ НЕТ',
           expertProbability:pick.prob,
           realOdds:Boolean(quote)
