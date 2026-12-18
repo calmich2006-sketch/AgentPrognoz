@@ -82,8 +82,9 @@
   const state={sport:'all',date:'today',status:'all',country:'all',league:'all',search:'',sort:'asc',view:'matches',events:[],loading:true,fetching:false,error:false,updated:null,liveUpdated:null,liveTimer:null,liveRefreshing:false,saved:[],activeForecast:null};
   try{state.saved=JSON.parse(localStorage.getItem('agentprognoz-saved-matches')||'[]');if(!Array.isArray(state.saved))state.saved=[];}catch(_){state.saved=[];}
   function persistSaved(){try{localStorage.setItem('agentprognoz-saved-matches',JSON.stringify(state.saved));}catch(_){}}
-  function renderSaved(){const list=$('saved-list');if(!list)return;$('saved-count').textContent=state.saved.length;$('profile-saved-count').textContent=state.saved.length;$('saved-total').textContent=state.saved.length+' сохранённых матчей';if(!state.saved.length){list.innerHTML='<div class="empty"><b>Пока ничего не сохранено</b><small>Открой матч и нажми «Сохранить матч».</small></div>';return;}list.innerHTML=state.saved.map(m=>'<article class="saved-match"><div class="saved-match-meta"><span>'+esc(m.league)+'</span><time>'+new Date(m.date).toLocaleDateString('ru-RU',{day:'numeric',month:'short'})+' · '+new Date(m.date).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'</time></div><div class="saved-match-teams"><b>'+esc(m.home)+'</b><span>VS</span><b>'+esc(m.away)+'</b></div><div class="saved-match-actions"><span>Сохранено в личный список</span><button type="button" data-remove-saved="'+esc(m.id)+'">Удалить</button></div></article>').join('');}
-  function saveActiveForecast(){const e=state.activeForecast;if(!e)return;const id=e.id,index=state.saved.findIndex(x=>x.id===id);if(index>=0)state.saved.splice(index,1);else state.saved.unshift({id,home:e.home.name,away:e.away.name,league:e.league,date:e.date,kind:e.kind});persistSaved();renderSaved();const b=$('save-forecast');if(b){const saved=state.saved.some(x=>x.id===id);b.textContent=saved?'✓ Сохранено':'＋ Сохранить матч';b.classList.toggle('is-saved',saved);}}
+  function renderSaved(){const list=$('saved-list');if(!list)return;$('saved-count').textContent=state.saved.length;$('profile-saved-count').textContent=state.saved.length;$('saved-total').textContent=state.saved.length+' матчей в избранном';if(!state.saved.length){list.innerHTML='<div class="empty"><b>Избранное пока пусто</b><small>Открой матч и нажми «Избранное», чтобы добавить его сюда.</small></div>';return;}list.innerHTML=state.saved.map(m=>'<article class="saved-match"><div class="saved-match-meta"><span>'+esc(m.league)+'</span><time>'+new Date(m.date).toLocaleDateString('ru-RU',{day:'numeric',month:'short'})+' · '+new Date(m.date).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})+'</time></div><div class="saved-match-teams"><b>'+esc(m.home)+'</b><span>VS</span><b>'+esc(m.away)+'</b></div><div class="saved-match-actions"><span>В избранном</span><button type="button" data-remove-saved="'+esc(m.id)+'">Убрать</button></div></article>').join('');}
+  function saveActiveForecast(){const e=state.activeForecast;if(!e)return;const id=e.id,index=state.saved.findIndex(x=>x.id===id);if(index>=0)state.saved.splice(index,1);else state.saved.unshift({id,home:e.home.name,away:e.away.name,league:e.league,date:e.date,kind:e.kind});persistSaved();renderSaved();updateSaveForecastButton();}
+  function updateSaveForecastButton(){const b=$('save-forecast'),e=state.activeForecast;if(!b||!e)return;const saved=state.saved.some(x=>x.id===e.id);b.classList.toggle('is-saved',saved);b.setAttribute('aria-pressed',String(saved));b.setAttribute('aria-label',saved?'Убрать матч из избранного':'Добавить матч в избранное');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.75 5.57 6.15.9-4.45 4.33 1.05 6.12L12 17.03l-5.5 2.89 1.05-6.12L3.1 9.47l6.15-.9L12 3Z"/></svg><span>'+(saved?'В избранном':'Избранное')+'</span>';}
   const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('');
   const localDateKey=v=>dateKey(new Date(v));
   const dateFromKey=k=>new Date(Number(k.slice(0,4)),Number(k.slice(4,6))-1,Number(k.slice(6,8)));
@@ -178,29 +179,40 @@
     const maxGoals=hockey?18:14;
     const hp=Array.from({length:maxGoals+1},(_,i)=>poisson(lh,i));
     const ap=Array.from({length:maxGoals+1},(_,i)=>poisson(la,i));
-    const homeGoals=Array(maxGoals+1).fill(0),awayGoals=Array(maxGoals+1).fill(0),totals=Array(maxGoals*2+1).fill(0);
+    const homeGoals=Array(maxGoals+1).fill(0),awayGoals=Array(maxGoals+1).fill(0),totals=Array(maxGoals*2+1).fill(0),scoreGrid=[];
     let homeWin=0,draw=0,awayWin=0,btts=0;
     for(let i=0;i<=maxGoals;i++)for(let j=0;j<=maxGoals;j++){
-      const p=hp[i]*ap[j];homeGoals[i]+=p;awayGoals[j]+=p;totals[i+j]+=p;
+      const p=hp[i]*ap[j];scoreGrid.push({h:i,a:j,p});homeGoals[i]+=p;awayGoals[j]+=p;totals[i+j]+=p;
       if(i>j)homeWin+=p;else if(i===j)draw+=p;else awayWin+=p;
       if(i>0&&j>0)btts+=p;
     }
     const tail=(arr,line,over)=>arr.reduce((sum,p,i)=>sum+((over?i>line:i<=line)?p:0),0);
-    const raw=[],add=(family,name,p)=>raw.push({family,name,p});
+    const raw=[],add=(family,name,test)=>{const p=scoreGrid.reduce((sum,s)=>sum+(test(s.h,s.a)?s.p:0),0);raw.push({family,name,p,test});};
     if(hockey){
-      [4.5,5.5,6.5].forEach(line=>{add('total','Тотал больше '+line,tail(totals,line,true));add('total','Тотал меньше '+line,tail(totals,line,false));});
-      [1.5,2.5].forEach(line=>{add('home-team','Хозяева: индивидуальный тотал больше '+line,tail(homeGoals,line,true));add('away-team','Гости: индивидуальный тотал больше '+line,tail(awayGoals,line,true));});
+      [4.5,5.5,6.5].forEach(line=>{add('total','Тотал больше '+line,(h,a)=>h+a>line);add('total','Тотал меньше '+line,(h,a)=>h+a<=line);});
+      [1.5,2.5].forEach(line=>{add('home-team','Хозяева: индивидуальный тотал больше '+line,(h)=>h>line);add('away-team','Гости: индивидуальный тотал больше '+line,(_,a)=>a>line);});
     }else{
-      add('result','Победа хозяев',homeWin);add('result','Ничья',draw);add('result','Победа гостей',awayWin);
-      [1.5,2.5,3.5].forEach(line=>{add('total','Тотал больше '+line,tail(totals,line,true));add('total','Тотал меньше '+line,tail(totals,line,false));});
-      [0.5,1.5].forEach(line=>{add('home-team','Хозяева: индивидуальный тотал больше '+line,tail(homeGoals,line,true));add('away-team','Гости: индивидуальный тотал больше '+line,tail(awayGoals,line,true));});
-      add('btts','Обе команды забьют — да',btts);add('btts','Обе команды забьют — нет',1-btts);
+      add('result','Победа хозяев',(h,a)=>h>a);add('result','Ничья',(h,a)=>h===a);add('result','Победа гостей',(h,a)=>h<a);
+      [1.5,2.5,3.5].forEach(line=>{add('total','Тотал больше '+line,(h,a)=>h+a>line);add('total','Тотал меньше '+line,(h,a)=>h+a<=line);});
+      [0.5,1.5].forEach(line=>{add('home-team','Хозяева: индивидуальный тотал больше '+line,(h)=>h>line);add('away-team','Гости: индивидуальный тотал больше '+line,(_,a)=>a>line);});
+      add('btts','Обе команды забьют — да',(h,a)=>h>0&&a>0);add('btts','Обе команды забьют — нет',(h,a)=>h===0||a===0);
     }
     const reliability=Math.min(.82,Math.sqrt(sample/10));
     const candidates=raw.map(x=>({...x,probability:.5+(x.p-.5)*reliability})).filter(x=>x.probability>=.50&&x.probability<(.666666-1e-6));
     candidates.sort((x,y)=>y.probability-x.probability);
     const selected=[];
-    for(const item of candidates){if(selected.length===2)break;if(selected.some(x=>x.family===item.family))continue;selected.push({...item,prob:item.probability,fair:1/item.probability});}
+    for(const item of candidates){
+      if(selected.length===2)break;
+      if(selected.some(x=>x.family===item.family))continue;
+      const compatible=selected.every(chosen=>{
+        let overlap=0;
+        for(const score of scoreGrid)if(item.test(score.h,score.a)&&chosen.test(score.h,score.a))overlap+=score.p;
+        const smaller=Math.min(item.p,chosen.p);
+        return smaller>0&&overlap/smaller>=.18;
+      });
+      if(!compatible)continue;
+      selected.push({...item,prob:item.probability,fair:1/item.probability});
+    }
     const confidence=sample>=8?'Ограниченная · 8–10 последних матчей на команду':sample>=5?'Умеренно низкая · короткая выборка':'Низкая · мало наблюдений';
     return {picks:selected,confidence,homeForm,awayForm,lambda:[lh,la],sample,reliability};
   }
@@ -212,7 +224,7 @@
       list.innerHTML='<div class="analysis-empty">Нет достаточно вероятных исходов с расчётным коэффициентом строго выше 1.50. Модель не будет искусственно подбирать ставки.</div>';
     }else{
       list.innerHTML=model.picks.map((p,i)=>
-        '<article class="minimal-pick"><div class="minimal-pick-copy"><span>ПРОГНОЗ 0'+(i+1)+' · '+Math.round(p.prob*100)+'%</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>РАСЧЁТНЫЙ КОЭФФИЦИЕНТ</small><strong>'+p.fair.toFixed(2)+'</strong></div></article>'
+        '<article class="minimal-pick"><div class="minimal-pick-copy"><span>ПРОГНОЗ 0'+(i+1)+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>КОЭФФИЦИЕНТ</small><strong>'+p.fair.toFixed(2)+'</strong></div></article>'
       ).join('');
     }
     const note=$('forecast-body').querySelector('.minimal-picks-note');
@@ -335,8 +347,9 @@
         '<div class="analysis-loading"><span class="spinner"></span><b>Рассчитываем прогноз по статистике команд…</b></div>':
         '<div class="analysis-empty">Для live и завершённых матчей предварительный прогноз не публикуется.</div>')+'</section>'+
       '<p class="minimal-picks-note">'+(!e.live&&!e.completed?'Анализируем последние матчи команд и пересчитываем вероятности…':'Предварительная модельная оценка. Котировки не являются линией букмекера.')+'</p>'+
-      '<button type="button" id="save-forecast" class="save-forecast '+(state.saved.some(x=>x.id===e.id)?'is-saved':'')+'">'+(state.saved.some(x=>x.id===e.id)?'✓ Сохранено':'＋ Сохранить матч')+'</button>';
+      '<button type="button" id="save-forecast" class="save-forecast" aria-pressed="'+String(state.saved.some(x=>x.id===e.id))+'"></button>';
     modal.hidden=false;
+    updateSaveForecastButton();
     modal.classList.remove('is-closing','is-open');
     requestAnimationFrame(()=>modal.classList.add('is-open'));
     if(!e.live&&!e.completed)loadRecentForecast(e);
