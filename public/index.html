@@ -255,6 +255,7 @@ option{background:var(--card)}
 .line .group{overflow-wrap:anywhere}
 .tracks{justify-content:space-between}
 @media(prefers-reduced-motion:reduce){.match.live:after{animation:none}}
+.crest.loaded img{filter:none;object-fit:contain}.panel .line b{flex:none;color:var(--accent)}
 
 </style>
 </head>
@@ -546,7 +547,6 @@ const API_HOSTS=['https://site.api.espn.com/apis/site/v2/sports','https://site.w
   }
   async function loadRecentForecast(e){
     const list=$('forecast-body')?.querySelector('.minimal-picks');
-    if(list)list.innerHTML='<div class="analysis-loading"><span class="spinner"></span><b>Анализируем форму команд и сверяем букмекерскую линию…</b></div>';
     const [homeForm,awayForm,rawOdds]=await Promise.all([fetchRecentTeamForm(e,e.home),fetchRecentTeamForm(e,e.away),fetchRealMatchOdds(e)]);
     if(state.activeForecast?.id!==e.id)return;
     const recentModel=modelWithRecentForm(e,homeForm,awayForm);
@@ -766,8 +766,10 @@ const crests={
 };
 function badge(team){
   const letters=team.name.split(/[ -]+/).map(x=>x[0]).join('').slice(0,3).toUpperCase();
-  const fallback=`<path d="M10 12 50 5l40 7v28Q90 73 50 95 10 73 10 40Z"/><text x="50" y="59" font-size="30">${esc(letters)}</text>`;
-  const logo=team.logo?.startsWith('https://')?`<img alt="" loading="lazy" src="${esc(team.logo)}">`:'';
+  const seed=[...String(team.id||team.name)].reduce((a,c)=>(Math.imul(a,31)+c.charCodeAt(0))>>>0,7);
+  const stripes=Array.from({length:6},(_,i)=>'<path d="M'+(25+i*10)+' 21v'+(seed>>i&1?10:4)+'"/>').join('');
+  const fallback=`<path fill="var(--ink)" stroke="var(--gold)" d="M10 12 50 5l40 7v28Q90 73 50 95 10 73 10 40Z"/><g stroke="var(--amber)">${stripes}</g><g fill="var(--cream)"><text x="50" y="59" font-size="30" style="fill:var(--cream)">${esc(letters)}</text></g>`;
+  const logo=team.logo?.startsWith('https://')?`<img alt="" width="64" height="64" loading="lazy" data-backup="${esc(team.altLogo||'')}" src="${esc(team.logo)}">`:'';
   return `<span class="crest" aria-hidden="true"><svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" text-anchor="middle">${crests[team.name]||fallback}</svg>${logo}</span>`;
 }
 const get=(key,def)=>{try{return localStorage.getItem('agentprognoz-'+key)??def}catch{return def}};
@@ -782,39 +784,31 @@ const timeOf=e=>new Date(e.date).toLocaleTimeString('ru',{hour:'2-digit',minute:
 const defaults=()=>({kind:'',country:'',league:'',status:'',sort:'',query:''});
 const state={
   tab:0,day:today(),filter:defaults(),theme:get('theme','dark'),
-  source:new URLSearchParams(location.search).has('demo')?'demo':get('source',location.protocol==='file:'?'demo':'espn'),
-  saved:storedList('saved-matches').map(x=>typeof x.home==='string'?
+
+  saved:storedList('saved-matches').filter(x=>!x.demo&&!x.id.startsWith('demo:')).map(x=>typeof x.home==='string'?
     {...x,home:{name:x.home},away:{name:x.away},day:localDateKey(x.date),rawId:x.id.split(':')[1],snapshot:true}:x),
-  teams:storedList('teams'),events:[],activeForecast:null,match:null,sub:0,
+  teams:storedList('teams').filter(t=>t.id||t.logo),events:[],activeForecast:null,match:null,sub:0,
   fav:0,err:'',busy:false
 };
-const samples=[
-  ['Реал Мадрид','Барселона','esp.1','20:00',2,1,67,'Сантьяго Бернабеу','Мбаппе','Ямаль','Винисиус'],
-  ['Манчестер Сити','Ливерпуль','eng.1','20:30',1,1,34,'Этихад','Холанд','Салах'],
-  ['Бавария','Боруссия','ger.1','22:30',3,1,0,'Альянц Арена','Кейн','Гирасси','Олисе','Кейн'],
-  ['Интер','Милан','ita.1','22:45',2,0,0,'Джузеппе Меацца','Мартинес','Тюрам'],
-  ['ПСЖ','Монако','fra.1','23:00',1,0,0,'Парк де Пренс','Дембеле'],
-  ['Арсенал','Челси','eng.1','17:00',2,1,-1,'Эмирейтс','Сака','Палмер','Эдегор'],
-  ['Бостон Брюинз','Торонто Мейпл Лифс','nhl','04:00',2,1,-1,'Ти-Ди Гарден','Пастрняк','Мэттьюс','Заха']
-];
-function demoMatches(day){
-  const delta=Math.round((dateFromKey(day)-dateFromKey(today()))/86400000);
-  return samples.flatMap(([a,b,code,time,h,g,m,venue,...names],i)=>{
-    if(delta && (i+Math.abs(delta))%3===0)return [];
-    const league=LEAGUES.find(l=>l.path.endsWith('/'+code));
-    const date=dateFromKey(day);
-    date.setHours(...time.split(':').map(Number));
-    const live=!delta&&m>0,completed=delta<0||(!delta&&m<0);
-    const home={name:a},away={name:b};
-    if(live||completed){home.score=h;away.score=g}
-    return [{...league,id:'demo:'+day+':'+i,league:league.name,day,demo:true,date:date.toISOString(),
-      home,away,live,completed,displayClock:m+'′',venue,names,i}];
-  });
-}
+// Additional competitions complement the international scoreboard.
+for(const [slug,name,country] of [
+ ['uefa.euro','Евро','Европа'],['uefa.nations','Лига наций','Европа'],['fifa.world','Чемпионат мира','Мир'],
+ ['fifa.friendly','Товарищеские матчи','Мир'],['conmebol.libertadores','Кубок Либертадорес','Южная Америка'],
+ ['conmebol.sudamericana','Южноамериканский кубок','Южная Америка'],['concacaf.champions','Кубок чемпионов КОНКАКАФ','Северная Америка'],
+ ['jpn.1','Джей-лига','Япония'],['aus.1','А-лига','Австралия'],['chn.1','Суперлига','Китай'],
+ ['ind.1','Суперлига','Индия'],['sui.1','Суперлига','Швейцария'],['aut.1','Бундеслига','Австрия'],
+ ['den.1','Суперлига','Дания'],['nor.1','Элитсерия','Норвегия'],['swe.1','Аллсвенскан','Швеция'],
+ ['gre.1','Суперлига','Греция'],['eng.4','Лига 2','Англия'],['eng.w.1','Женская суперлига','Англия'],
+ ['usa.nwsl','NWSL','США'],['usa.usl.1','Чемпионшип USL','США'],['bra.2','Серия B','Бразилия'],
+ ['col.1','Примера А','Колумбия'],['chi.1','Примера','Чили'],['uru.1','Примера','Уругвай'],
+ ['per.1','Лига 1','Перу'],['ecu.1','Серия А','Эквадор'],['par.1','Примера','Парагвай']
+])LEAGUES.push({path:'soccer/'+slug,kind:'football',name,country});
+const world={path:'soccer/all',kind:'football',name:'Футбол',country:'Мир'};
 function btn(act,label,ico,cls='round',val=''){
   return `<button class="${cls}" data-do="${act}" data-v="${esc(val)}" aria-label="${esc(label)}">${icon(ico)}</button>`;
 }
-const isSaved=e=>state.saved.some(s=>s.id===e.id);
+const same=(a,b)=>a.id===b.id||a.kind===b.kind&&a.rawId&&a.rawId===b.rawId;
+const isSaved=e=>state.saved.some(s=>same(s,e));
 function star(e){
   const on=isSaved(e);
   return `<button class="plain star" data-do="save" data-v="${esc(e.id)}" aria-pressed="${on}" aria-label="${on?'Убрать из избранного':'В избранное'} · ${esc(e.home.name)} — ${esc(e.away.name)}">${icon('star')}</button>`;
@@ -852,7 +846,7 @@ function nav(){
   [...$('tabs').children].forEach((el,i)=>i===state.tab?el.setAttribute('aria-current','page'):el.removeAttribute('aria-current'));
 }
 function header(){
-  return `<header class="row enter"><div class="brand">${mark}Агент Прогноз${state.source==='demo'?'<span class="demo">ДЕМО</span>':''}</div>
+  return `<header class="row enter"><div class="brand">${mark}Агент Прогноз</div>
     <div class="group">${btn('search','Поиск','search')}${btn('theme','Переключить тему',state.theme==='dark'?'sun':'moon')}</div></header>`;
 }
 function filtered(items,f=state.filter){
@@ -898,7 +892,7 @@ function segment(act,items,active){
 }
 const empty=(title,desc,act='',text='')=>`<div class="empty">${icon('ball')}<h3>${title}</h3>${desc}${act?`<button class="action" data-do="${act}">${text}</button>`:''}</div>`;
 function footer(){
-  return `<button class="source" data-do="refresh">${icon('refresh')}${state.source==='demo'?'Демоданные':('ESPN'+(state.updated?' · '+timeOf({date:state.updated}):''))} · Обновить</button>`;
+  return `<button class="source" data-do="refresh">${icon('refresh')}${'ESPN'+(state.updated?' · '+timeOf({date:state.updated}):'')} · Обновить</button>`;
 }
 function agenda(){
   const count=Object.values(state.filter).filter(Boolean).length;
@@ -906,12 +900,12 @@ function agenda(){
   if(count){
     const summary=[state.filter.query,state.filter.country,state.filter.league,
       ({football:'Футбол',hockey:'Хоккей'})[state.filter.kind],
-      ({live:'LIVE',done:'Завершённые',next:'Предстоящие'})[state.filter.status],
+      ({live:'LIVE',next:'Предстоящие'})[state.filter.status],
       ({asc:'Сначала ранние',desc:'Сначала поздние',league:'По турнирам'})[state.filter.sort]].filter(Boolean).join(' · ');
     html=html.replace('<div class="list">',`<div class="filter-summary"><span>${esc(summary)}</span><button data-do="reset">Сбросить</button></div><div class="list">`);
   }
   if(!state.events.length&&state.busy)return html+empty('Загружаем расписание','');
-  if(state.err&&!state.events.length)return html+empty('Нет связи с ESPN','Проверьте подключение и повторите попытку.','refresh','Повторить')+'<button class="source" data-do="demo">Открыть деморежим</button>';
+  if(state.err&&!state.events.length)return html+empty('Нет связи с ESPN','Проверьте подключение и повторите попытку.','refresh','Повторить');
   if(!filtered(state.events).length)html+=count?empty('Матчей не найдено','Попробуйте другие условия.','reset','Сбросить фильтры'):empty('На эту дату матчей нет','','month','Выбрать дату');
   return html+(state.err?'<p class="alert">'+esc(state.err)+'</p>':'')+footer();
 }
@@ -925,7 +919,7 @@ function favorites(){
       (matches.length?'<h3 class="eyebrow">Матчи команд · '+fmt(state.day)+'</h3><div class="list">'+matches.map(e=>card(e)).join('')+'</div>':'')+
       '<h3 class="eyebrow">Команды в расписании · '+fmt(state.day)+'</h3>'+
       (rows.length?'<div class="panel compact">'+rows.map(teamToggle).join('')+'</div>':empty('Нет команд в расписании','','month','Выбрать дату')):
-      saved.length?'<div class="list">'+saved.map(e=>'<div><span class="inline">'+fmt(e.day)+' · '+timeOf(e)+(e.demo?' · Демо':'')+'</span>'+card(e)+'</div>').join('')+'</div><button class="source" data-do="clear">Очистить список матчей</button>':
+      saved.length?'<div class="list">'+saved.map(e=>'<div><span class="inline">'+fmt(e.day)+' · '+timeOf(e)+'</span>'+card(e)+'</div>').join('')+'</div><button class="source" data-do="clear">Очистить список матчей</button>':
         empty('Нет сохранённых матчей','Нажмите звезду на карточке матча.','today','Матчи сегодня')}
   `;
 }
@@ -940,18 +934,9 @@ function profile(){
     <div><b>${esc(name)}</b><br><small>${u?.username?'@'+esc(u.username):u?'Telegram':'Локальный профиль'}</small></div></div>
     <h3 class="eyebrow">Настройки</h3><div class="panel compact">
     <button class="option row" data-do="theme">${icon(state.theme==='dark'?'moon':'sun')}<span class="name">Тема</span><small>${state.theme==='dark'?'Тёмная':'Светлая'}</small>${icon('next')}</button>
-    <button class="option row" data-do="source">${icon('ball')}<span class="name">Матчи</span><small>${state.source==='demo'?'Демоданные':'ESPN'}</small>${icon('next')}</button>
     <div class="option row">${icon('calendar')}<span class="name">Часовой пояс</span><small>${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</small></div></div>
     <h3 class="eyebrow">Избранное</h3><div class="panel compact">
     ${['Матчи','Команды'].map((name,i)=>`<button class="option row" data-do="savedTab" data-v="${i}">${icon(i?'profile':'star')}<span class="name">${name}</span><small>${i?state.teams.length:state.saved.length}</small>${icon('next')}</button>`).join('')}</div>`;
-}
-function sampleSummary(e){
-  const n=e.i,football=e.kind==='football',minutes=football?[12,28,61,83]:[8,19,51];
-  const goals=e.names.map((name,i)=>({time:minutes[i]+'′',name,side:i===1&&e.away.score?'away':'home',type:'Гол'}));
-  const x=54-n*2;
-  const stats=football?[['Владение мячом',x+'%',100-x+'%'],['Удары',12+n,9+n],['В створ',6+n,4+n],['Угловые',5,3],['Нарушения',9,11],['Жёлтые карточки',2,1]]:
-    [['Броски в створ',28,23],['Силовые приёмы',10,16],['Штрафные минуты',6,8]];
-  return {events:goals,stats};
 }
 function summaryOf(data,e){
   const map=new Map();
@@ -975,7 +960,7 @@ function summaryOf(data,e){
 }
 const summaries=new Map();
 async function detailsFor(e,renew=false){
-  if(e.demo||e.snapshot||(!renew&&summaries.has(e.id)))return;
+  if(e.snapshot||(!renew&&summaries.has(e.id)))return;
   for(const host of API_HOSTS)try{
     const r=await timedFetch(host+'/'+e.id.split(':')[0]+'/summary?event='+encodeURIComponent(e.rawId));
     if(!r.ok)continue;
@@ -989,7 +974,7 @@ async function detailsFor(e,renew=false){
   }
 }
 function analysis(e){
-  const data=e.demo?sampleSummary(e):summaries.get(e.id);
+  const data=summaries.get(e.id);
   if(!data)return '<div class="empty">Загружаем сводку…</div>';
   if(state.sub===1)return data.stats.map(([name,a,b])=>{
     const x=parseFloat(a)||0,y=parseFloat(b)||0,ratio=x+y>0?Math.max(0,Math.min(100,x/(x+y)*100)):50;
@@ -999,17 +984,35 @@ function analysis(e){
   let h=0,a=0;
   return data.events.map(ev=>{
     if(ev.side==='home')h++;else a++;
-    return `<div class="line row"><div class="group"><time>${esc(ev.time)}</time>${ev.side?badge(e[ev.side]):''}<div><b>${esc(ev.name)}</b><small>${esc(ev.type)}</small></div></div>${e.demo?'<b class="result">'+h+' : '+a+'</b>':''}</div>`;
+    return `<div class="line row"><div class="group"><time>${esc(ev.time)}</time>${ev.side?badge(e[ev.side]):''}<div><b>${esc(ev.name)}</b><small>${esc(ev.type)}</small></div></div></div>`;
   }).join('')||'<div class="empty">Событий пока нет</div>';
+}
+// Independent Poisson goals for the remaining regulation time.
+function livePrediction(e){
+  const hockey=e.kind==='hockey',clock=String(e.displayClock||e.detail),parts=clock.match(/(\d+)(?::(\d+))?/);
+  const a=Number(e.home.score),b=Number(e.away.score);
+  const elapsed=hockey&&parts?(e.period*20-Number(parts[1])-Number(parts[2]||0)/60):
+    /half.?time|^HT$/i.test(e.detail)?45:Number(parts?.[1]);
+  const remaining=1-elapsed/(hockey?60:90);
+  if(!Number.isFinite(a+b+remaining)||remaining<=0||remaining>1||hockey&&!e.period)
+    return '<div class="panel">Недостаточно данных для прогноза в основное время</div>';
+  const model=buildForecast(e),[x,y]=model.lambda.map(n=>n*remaining);
+  const p=[0,0,0];
+  for(let i=0;i<20;i++)for(let j=0;j<20;j++)p[a+i>b+j?0:a+i===b+j?1:2]+=poisson(x,i)*poisson(y,j);
+  const scores=p.map(n=>Math.floor(100*n));
+  scores[p.indexOf(Math.max(...p))]+=100-scores.reduce((x,y)=>x+y);
+  return '<section class="panel"><h3>Исход в основное время</h3>'+['Победа · '+e.home.name,'Ничья','Победа · '+e.away.name].map((label,i)=>
+    '<div class="row line"><span>'+esc(label)+'</span><b>'+scores[i]+'%</b></div>').join('')+
+    '<small>Модель Пуассона · счёт и оставшееся время'+(model.hasForm?' · форма за сезон':' · базовые темпы голов')+'</small></section>';
 }
 function detail(e){
   const played=e.completed||e.live;
-  return `<div class="heading row">${btn('back','Назад','back')}<h2>Матч</h2>${btn('quick','Команды и действия','sliders')}</div>
+  return `<div class="heading row">${btn('back','Назад','back')}<h2>Прогноз на матч</h2>${btn('quick','Команды и действия','sliders')}</div>
     ${card(e,true,true)}
-    <div class="sub">${fmt(e.day)} · ${timeOf(e)}${e.demo?' · Демо':''}
+    <div class="sub">${fmt(e.day)} · ${timeOf(e)}
     <div class="center" id="venue">${esc(e.venue||summaries.get(e.id)?.venue||'')}</div></div>
     ${e.snapshot?'<button class="primary" data-do="jump">Открыть дату матча в расписании</button>':
-      played?segment('sub',[[0,'События'],[1,'Статистика']],state.sub)+'<div class="panel enter" id="analysis">'+analysis(e)+'</div>':
+      played?livePrediction(e)+segment('sub',[[0,'События'],[1,'Статистика']],state.sub)+'<div class="panel enter" id="analysis">'+analysis(e)+'</div>':
       '<div class="panel" id="forecast-body"><h3>Прогноз до матча</h3><div class="minimal-picks"></div></div>'}
     <h3 class="eyebrow">Команды</h3><div class="panel compact">${teamToggle(e.home)}${teamToggle(e.away)}</div>`;
 }
@@ -1024,12 +1027,10 @@ function render(still=false){
   if(state.match&&$('forecast-body')){
     const e=state.match;
     state.activeForecast=e;
-    if(e.demo){
-      const picks=buildForecast(e).picks;
-      document.querySelector('.minimal-picks').innerHTML=picks.map(p=>
-        '<div class="line"><small>Оценка модели · демо</small><b>'+esc(p.name.replace(/^Победа (.+) или ничья/, '$1 или ничья'))+'</b></div>').join('');
+    if(!e.live){
+      updateRecentForecast(e,buildForecast(e));
+      loadRecentForecast(e).catch(()=>updateRecentForecast(e,buildForecast(e)));
     }
-    else loadRecentForecast(e).catch(()=>updateRecentForecast(e,buildForecast(e)));
   }
   if(tg){
     const hex='#'+(bg.match(/\d+/g)||[]).slice(0,3).map(n=>(+n).toString(16).padStart(2,'0')).join('');
@@ -1072,11 +1073,11 @@ function field(key,title,values){
 }
 const choices=items=>[...new Set(items)].sort((a,b)=>a.localeCompare(b,'ru')).map(x=>[x,x]);
 function filters(){
-  const leagues=LEAGUES.filter(e=>!draft.kind||draft.kind===e.kind);
+  const leagues=[...LEAGUES,...state.events.map(e=>({...e,name:e.league}))].filter(e=>!draft.kind||draft.kind===e.kind);
   const local=leagues.filter(e=>!draft.country||draft.country===e.country);
   showSheet('Фильтры',
     segment('kind',[['','Все'],['football','Футбол'],['hockey','Хоккей']],draft.kind)+
-    field('status','Статус',[['','Все матчи'],['live','LIVE'],['next','Предстоящие'],['done','Завершённые']])+
+    field('status','Статус',[['','Все матчи'],['live','LIVE'],['next','Предстоящие']])+
     field('country','Страна',[['','Все страны'],...choices(leagues.map(l=>l.country))])+
     field('league','Турнир',[['','Все турниры'],...choices(local.map(l=>l.name))])+
     field('sort','Сортировка',[['','Сначала LIVE'],['asc','Сначала ранние'],['desc','Сначала поздние'],['league','По турнирам']])+
@@ -1114,57 +1115,101 @@ async function timedFetch(url,options={},signal){
   try{return await fetch(url,{...options,signal:limit.signal})}
   finally{clearTimeout(timer);signal?.removeEventListener('abort',cancel)}
 }
-async function scoreboard(league,key,signal){
-  const range=shift(key,-1)+'-'+shift(key,1);
+// ESPN groups fixtures by US Eastern day, independently of device time.
+function feedDays(key){
+  const eastern=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
+  function day(t){
+    const parts=Object.fromEntries(eastern.formatToParts(t).map(p=>[p.type,p.value]));
+    return parts.year+parts.month+parts.day;
+  }
+  const first=+dateFromKey(key),last=+dateFromKey(shift(key,1))-1;
+  return [...new Set([day(first),day((first+last)/2),day(last)])].reverse();
+}
+const cache=new Map();
+async function scoreboard(league,key,signal,range,automatic){
+  const cacheKey=league.path+':'+range+':'+key;
+  const entry=cache.get(cacheKey);
+  if(automatic&&entry&&Date.now()-entry.at<300000&&entry.rows.every(e=>!e.live&&Date.parse(e.date)>Date.now()+60000))return entry.rows;
   for(const host of API_HOSTS){
     if(signal.aborted)break;
     try{
       const r=await timedFetch(host+'/'+league.path+'/scoreboard?dates='+range+'&limit=500',{cache:'no-store'},signal);
       if(!r.ok)continue;
       const data=await r.json();
-      return data.events.map(raw=>{
-        const item=eventFrom(raw,league);
+      const rows=data.events.map(raw=>{
+        const comp=raw.competitions?.[0], type=(comp?.status||raw.status)?.type;
+        if(!raw.id||!type||type.completed||!['in','pre'].includes(type.state)||
+          /CANCEL|POSTPON|ABANDON|SUSPEND|DELAY/i.test(type.name))return null;
+        if(type.state==='pre'&&Date.parse(raw.date)<=Date.now())return null;
+        const info=raw.league||raw.leagues?.[0];
+        const sport=league===world&&info?.slug?{...world,path:'soccer/'+info.slug,name:info.name||world.name}:league;
+        const item=eventFrom(raw,sport);
+        if(item)for(const side of ['home','away']){
+          const t=item[side],team=comp.competitors.find(c=>c.homeAway===side)?.team;
+          const file=item.kind==='hockey'?'nhl/500/'+team?.abbreviation?.toLowerCase():'soccer/500/'+t.id;
+          t.logo=t.logo||team?.logos?.[0]?.href;
+          t.altLogo=t.id?'https://a.espncdn.com/i/teamlogos/'+file+'.png':'';
+          t.logo=t.logo||t.altLogo;
+          if(t.logo===t.altLogo)t.altLogo=t.logo.replace('/500/','/500-dark/');
+        }
         if(item)item.venue=raw.competitions?.[0]?.venue?.fullName;
         return item;
-      }).filter(e=>e&&e.day===key);
+      }).filter(e=>e&&(e.day===key||e.live&&key===today()));
+      if(cache.size>500)cache.clear();
+      cache.set(cacheKey,{rows,at:Date.now()});
+      return rows;
     }catch{}
   }
   throw Error('Нет данных');
 }
 function syncSaved(){
-  const current=new Map(state.events.map(e=>[e.id,e]));
-  if(!state.saved.some(e=>current.has(e.id)))return;
-  state.saved=state.saved.map(e=>current.get(e.id)||e);
+  const current=new Map(state.events.map(e=>[e.kind+e.rawId,e]));
+  if(!state.saved.some(e=>current.has(e.kind+e.rawId)))return;
+  state.saved=state.saved.map(e=>current.get(e.kind+e.rawId)||e);
   write('saved-matches',JSON.stringify(state.saved));
 }
-async function refresh(silent=false){
+async function refresh(silent=false,automatic=false){
   const version=++feedVersion,key=state.day;
   controller?.abort();
   state.busy=true;
   state.err='';
-  if(state.source==='demo'){
-    state.events=demoMatches(key);
-  }else{
+  {
     controller=new AbortController();
     const signal=controller.signal;
     if(!silent&&!state.events.length)render();
     const run=controller;
-    const timer=setTimeout(()=>run.abort(),12500);
-    const results=await limitedMap(LEAGUES,8,league=>scoreboard(league,key,signal));
+    const timer=setTimeout(()=>run.abort(),24000);
+    const dates=feedDays(key);
+    const jobs=[world,...LEAGUES].flatMap(league=>dates.map(day=>({league,day})));
+    const results=await limitedMap(jobs,10,async ({league,day})=>{
+      const batch=await scoreboard(league,key,signal,day,automatic);
+      if(batch.length&&!state.events.length&&version===feedVersion&&!state.match&&state.tab<2){
+        state.events=batch;render(true);
+      }
+      return batch;
+    });
     clearTimeout(timer);
     if(version!==feedVersion)return;
     const failed=results.filter(r=>r.error).length;
     if(failed<results.length){
-      state.events=results.flatMap(r=>r.error?[]:r);
+      const unique=new Map();
+      for(const row of results.flatMap(r=>r.error?[]:r)){
+        const id=row.kind+':'+row.rawId;
+        if(!unique.get(id)?.live||row.live)unique.set(id,row);
+      }
+      state.events=[...unique.values()];
       state.updated=new Date();
     }
+    if(failed===results.length)state.events=[];
     if(failed)state.err=failed===results.length?'Не удалось обновить данные ESPN':'Часть турниров недоступна';
   }
   state.busy=false;
   syncSaved();
   if(state.match){
-    const fresh=state.events.find(e=>e.id===state.match.id);
-    if(fresh){
+    const fresh=state.events.find(e=>e.id===state.match.id||e.rawId===state.match.rawId&&e.kind===state.match.kind);
+    if(!fresh&&!state.match.snapshot&&state.match.day===key){
+      state.match=state.activeForecast=null;render(true);notify(state.err||'Матч больше не активен');
+    }else if(fresh){
       state.match=fresh;
       if(fresh.live||fresh.completed)detailsFor(fresh,true);
       if(!$('forecast-body')||fresh.live||fresh.completed)render(true);
@@ -1179,16 +1224,6 @@ function selectDay(k,tab=k===today()?0:1){
   if(change){state.events=[];state.updated=null}
   if(change||!state.events.length&&!state.busy)refresh();
   else render();
-  scrollTo(0,0);
-}
-function changeSource(source){
-  state.source=source;
-  write('source',source);
-  state.filter=defaults();
-  state.updated=null;
-  state.events=[];
-  state.tab=0;state.day=today();
-  refresh();
   scrollTo(0,0);
 }
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -1227,13 +1262,14 @@ function morph(id,update){
 }
 function openMatch(e){
   lastScroll=scrollY;
-  morph(e.id,()=>{
+  {
     state.match=e;state.sub=0;
     render();
+    if(!reduced.matches&&app.animate)app.animate([{transform:'translateY(80vh)',opacity:.3},{transform:'translateY(0)',opacity:1}],{duration:500,easing:'cubic-bezier(.18,1.05,.32,1)'});
     scrollTo(0,0);
     $('app').querySelector('[data-do=back]').focus({preventScroll:true});
     if(e.completed||e.live)detailsFor(e);
-  });
+  }
 }
 function back(){
   if(sheet.open){sheet.close();return}
@@ -1249,7 +1285,7 @@ function back(){
 }
 function toggleMatch(e){
   const on=isSaved(e);
-  state.saved=on?state.saved.filter(s=>s.id!==e.id):[e,...state.saved];
+  state.saved=on?state.saved.filter(s=>!same(s,e)):[e,...state.saved];
   write('saved-matches',JSON.stringify(state.saved));
   if(!state.match&&state.tab===2)render(true);
   else document.querySelectorAll('.star').forEach(el=>{if(el.dataset.v===e.id)el.outerHTML=star(e)});
@@ -1266,13 +1302,15 @@ function toggleTeam(name){
 document.addEventListener('load',ev=>{
   if(ev.target.matches?.('.crest img'))ev.target.parentElement.classList.add('loaded');
 },true);
-document.addEventListener('error',ev=>{if(ev.target.matches?.('img'))ev.target.remove()},true);
+document.addEventListener('error',ev=>{const img=ev.target;if(!img.matches?.('img'))return;
+  if(img.dataset.backup&&img.src!==img.dataset.backup){img.src=img.dataset.backup;delete img.dataset.backup}
+  else img.remove()},true);
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!sheet.open)back()});
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('button[data-do]');
   if(!b)return;
   const {do:act,v}=b.dataset;
-  if(sheet.open&&['date','close','today','apply','reset','quickSave','demo','espn'].includes(act))sheet.close();
+  if(sheet.open&&['date','close','today','apply','reset','quickSave'].includes(act))sheet.close();
   switch(act){
     case 'open': openMatch(findEvent(b.closest('article').dataset.id));break;
     case 'back':back();break;
@@ -1287,9 +1325,6 @@ document.addEventListener('click',ev=>{
       const e=state.match;
       state.match=state.activeForecast=null;
       state.filter=defaults();
-      if(state.source!==(e.demo?'demo':'espn')){
-        state.source=e.demo?'demo':'espn';write('source',state.source);state.events=[];
-      }
       selectDay(e.day);break;
     }
     case 'team':toggleTeam(v);break;
@@ -1315,9 +1350,6 @@ document.addEventListener('click',ev=>{
     }
     case 'fav':case 'savedTab':
       state.tab=2;state.fav=+v;render();scrollTo(0,0);break;
-    case 'source':
-      showSheet('Источник матчей',['espn','demo'].map(k=>`<button class="row option" data-do="${k}">${k==='demo'?'Демоданные':'ESPN'}${state.source===k?icon('check'):''}</button>`).join(''));break;
-    case 'demo':case 'espn':changeSource(act);break;
     case 'theme':
       state.theme=state.theme==='dark'?'light':'dark';
       write('theme',state.theme);
@@ -1352,7 +1384,7 @@ async function pullRefresh(){
   app.style.transform='translateY(45px)';
   try{
     await Promise.all([refresh(true),new Promise(resolve=>setTimeout(resolve,reduced.matches?0:700))]);
-    notify(state.err||(state.source==='demo'?'Демоданные обновлены':'Матчи обновлены'));
+    notify(state.err||('Матчи обновлены'));
   }finally{release();pulling=false}
 }
 document.addEventListener('touchstart',ev=>{
@@ -1402,7 +1434,7 @@ else if(location.protocol!=='file:'&&/tgWebApp/.test(location.hash+location.sear
 function autoRefresh(){
   if(document.hidden||state.busy||sheet.open)return;
   if(state.tab===0&&state.day!==today()&&!state.match){selectDay(today());return}
-  if(state.source==='espn'&&state.day===today()&&state.tab!==3&&(!state.match||state.match.day===state.day))refresh(true);
+  if(state.day===today()&&state.tab!==3&&(!state.match||state.match.day===state.day))refresh(true,true);
 }
 setInterval(autoRefresh,30000);
 document.addEventListener('visibilitychange',autoRefresh);
