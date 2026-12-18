@@ -298,7 +298,7 @@
       // risk of displaying a stale outlier from an alternate provider.
       if(!old)unique.set(key,[quote]);else unique.get(key).push(quote);
     }
-    return [...unique.values()].map(group=>{const sorted=group.slice().sort((a,b)=>a.fair-b.fair);return sorted[Math.floor((sorted.length-1)/2)];});
+    return [...unique.values()].map(group=>group.slice().sort((a,b)=>b.fair-a.fair)[0]);
   }
   async function loadRecentForecast(e){
     const list=$('forecast-body')?.querySelector('.minimal-picks');
