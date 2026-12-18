@@ -166,63 +166,57 @@
   function modelWithRecentForm(e,homeForm,awayForm){
     if(!homeForm||!awayForm)return null;
     const hockey=e.kind==='hockey';
+    const sample=Math.min(homeForm.played||0,awayForm.played||0);
+    if(sample<4)return null;
     const baseH=hockey?3.05:1.45,baseA=hockey?2.75:1.15;
-    // Blend recent attack and opponent defence with a conservative league prior.
-    // Recent matches are exponentially weighted in recentTeamMetrics().
-    const shrink=f=>Math.min(1,(f.played||0)/8);
-    const hWeight=shrink(homeForm),aWeight=shrink(awayForm);
+    const hWeight=Math.min(.78,(homeForm.played/10)*.78);
+    const aWeight=Math.min(.78,(awayForm.played/10)*.78);
     const lh=Math.max(.2,Math.min(hockey?7:4,
-      (baseH*(1-hWeight*.58)+((homeForm.gf+awayForm.ga)/2)*hWeight*.58)*(hockey?1.045:1.075)));
+      (baseH*(1-hWeight)+((homeForm.gf+awayForm.ga)/2)*hWeight)*(hockey?1.025:1.045)));
     const la=Math.max(.2,Math.min(hockey?7:4,
-      (baseA*(1-aWeight*.58)+((awayForm.gf+homeForm.ga)/2)*aWeight*.58)*(hockey?.97:.925)));
-    const maxGoals=hockey?16:12;
+      (baseA*(1-aWeight)+((awayForm.gf+homeForm.ga)/2)*aWeight)*(hockey?.985:.955)));
+    const maxGoals=hockey?18:14;
     const hp=Array.from({length:maxGoals+1},(_,i)=>poisson(lh,i));
     const ap=Array.from({length:maxGoals+1},(_,i)=>poisson(la,i));
-    let home=0,draw=0,away=0,over=0,btts=0,homeOver=0,awayOver=0;
+    const homeGoals=Array(maxGoals+1).fill(0),awayGoals=Array(maxGoals+1).fill(0),totals=Array(maxGoals*2+1).fill(0);
+    let homeWin=0,draw=0,awayWin=0,btts=0;
     for(let i=0;i<=maxGoals;i++)for(let j=0;j<=maxGoals;j++){
-      const p=hp[i]*ap[j];
-      if(i>j)home+=p;else if(i===j)draw+=p;else away+=p;
-      if(i+j>(hockey?5:2))over+=p;
+      const p=hp[i]*ap[j];homeGoals[i]+=p;awayGoals[j]+=p;totals[i+j]+=p;
+      if(i>j)homeWin+=p;else if(i===j)draw+=p;else awayWin+=p;
       if(i>0&&j>0)btts+=p;
-      if(i>=2)homeOver+=p;
-      if(j>=2)awayOver+=p;
     }
-    const clamp=p=>Math.max(.015,Math.min(.985,p));
-    const candidates=hockey?[
-      {family:'total',name:'Тотал больше 5.5',p:over},
-      {family:'total',name:'Тотал меньше 5.5',p:1-over},
-      {family:'home-team',name:'Индивидуальный тотал хозяев больше 1.5',p:homeOver},
-      {family:'away-team',name:'Индивидуальный тотал гостей больше 1.5',p:awayOver}
-    ]:[
-      {family:'result',name:'1X — хозяева не проиграют',p:home+draw},
-      {family:'result',name:'X2 — гости не проиграют',p:away+draw},
-      {family:'total',name:'Тотал больше 2.5',p:over},
-      {family:'total',name:'Тотал меньше 2.5',p:1-over},
-      {family:'btts',name:'Обе команды забьют — да',p:btts},
-      {family:'btts',name:'Обе команды забьют — нет',p:1-btts}
-    ];
-    // Select the two strongest probabilities from different market families.
+    const tail=(arr,line,over)=>arr.reduce((sum,p,i)=>sum+((over?i>line:i<=line)?p:0),0);
+    const raw=[],add=(family,name,p)=>raw.push({family,name,p});
+    if(hockey){
+      [4.5,5.5,6.5].forEach(line=>{add('total','Тотал больше '+line,tail(totals,line,true));add('total','Тотал меньше '+line,tail(totals,line,false));});
+      [1.5,2.5].forEach(line=>{add('home-team','Хозяева: индивидуальный тотал больше '+line,tail(homeGoals,line,true));add('away-team','Гости: индивидуальный тотал больше '+line,tail(awayGoals,line,true));});
+    }else{
+      add('result','Победа хозяев',homeWin);add('result','Ничья',draw);add('result','Победа гостей',awayWin);
+      [1.5,2.5,3.5].forEach(line=>{add('total','Тотал больше '+line,tail(totals,line,true));add('total','Тотал меньше '+line,tail(totals,line,false));});
+      [0.5,1.5].forEach(line=>{add('home-team','Хозяева: индивидуальный тотал больше '+line,tail(homeGoals,line,true));add('away-team','Гости: индивидуальный тотал больше '+line,tail(awayGoals,line,true));});
+      add('btts','Обе команды забьют — да',btts);add('btts','Обе команды забьют — нет',1-btts);
+    }
+    const reliability=Math.min(.82,Math.sqrt(sample/10));
+    const candidates=raw.map(x=>({...x,probability:.5+(x.p-.5)*reliability})).filter(x=>x.probability>=.50&&x.probability<(.666666-1e-6));
+    candidates.sort((x,y)=>y.probability-x.probability);
     const selected=[];
-    for(const item of candidates.sort((x,y)=>y.p-x.p)){
-      if(selected.length===2)break;
-      if(selected.some(x=>x.family===item.family))continue;
-      const probability=clamp(item.p);
-      selected.push({...item,prob:probability,fair:1/probability});
-    }
-    const sample=Math.min(homeForm.played,awayForm.played);
-    const confidence=sample>=7?'Умеренная · обе команды имеют достаточную выборку':
-      sample>=4?'Ограниченная · короткая выборка':'Низкая · недостаточно матчей';
-    return {picks:selected,confidence,homeForm,awayForm,lambda:[lh,la],sample};
+    for(const item of candidates){if(selected.length===2)break;if(selected.some(x=>x.family===item.family))continue;selected.push({...item,prob:item.probability,fair:1/item.probability});}
+    const confidence=sample>=8?'Ограниченная · 8–10 последних матчей на команду':sample>=5?'Умеренно низкая · короткая выборка':'Низкая · мало наблюдений';
+    return {picks:selected,confidence,homeForm,awayForm,lambda:[lh,la],sample,reliability};
   }
   function updateRecentForecast(e,model){
     if(!model||state.activeForecast?.id!==e.id)return;
     const list=$('forecast-body')?.querySelector('.minimal-picks');
     if(!list)return;
-    list.innerHTML=model.picks.map((p,i)=>
-      '<article class="minimal-pick"><div class="minimal-pick-copy"><span>ПРОГНОЗ 0'+(i+1)+' · '+Math.round(p.prob*100)+'%</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>СПРАВЕДЛИВЫЙ КОЭФФИЦИЕНТ</small><strong>'+p.fair.toFixed(2)+'</strong></div></article>'
-    ).join('');
+    if(!model.picks.length){
+      list.innerHTML='<div class="analysis-empty">Нет достаточно вероятных исходов с расчётным коэффициентом строго выше 1.50. Модель не будет искусственно подбирать ставки.</div>';
+    }else{
+      list.innerHTML=model.picks.map((p,i)=>
+        '<article class="minimal-pick"><div class="minimal-pick-copy"><span>ПРОГНОЗ 0'+(i+1)+' · '+Math.round(p.prob*100)+'%</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>РАСЧЁТНЫЙ КОЭФФИЦИЕНТ</small><strong>'+p.fair.toFixed(2)+'</strong></div></article>'
+      ).join('');
+    }
     const note=$('forecast-body').querySelector('.minimal-picks-note');
-    if(note)note.textContent='Модель: взвешенная форма последних матчей, атака и оборона соперников, домашнее преимущество. '+model.confidence+'. Котировки расчётные, не букмекерские.';
+    if(note)note.textContent='Отбор: вероятность 50–66.6%, коэффициент строго выше 1.50. Вероятности скорректированы с учётом объёма истории. '+model.confidence+'. Котировки модельные, не букмекерские.';
   }
   async function loadRecentForecast(e){
     const note=$('forecast-body')?.querySelector('.minimal-picks-note');
