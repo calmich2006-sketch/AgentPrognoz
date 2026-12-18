@@ -191,15 +191,9 @@
   }
   function updateRecentForecast(e,model){
     if(!model||state.activeForecast?.id!==e.id)return;
-    const list=$('forecast-body')?.querySelector('.minimal-picks');
-    if(!list)return;
-    if(!model.picks.length){
-      list.innerHTML='<div class="analysis-empty">В открытом спортивном фиде нет подтверждённых котировок на этот матч. Расчётные цены не подставляем.</div>';
-    }else{
-      list.innerHTML=model.picks.map((p,i)=>
-        '<article class="minimal-pick"><div class="minimal-pick-copy"><span>'+esc(p.source||(p.realOdds?'БУКМЕКЕРСКАЯ ЛИНИЯ':'РАСЧЁТ МОДЕЛИ'))+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>'+(p.realOdds?'КОЭФФИЦИЕНТ БУКМЕКЕРА':'БУКМЕКЕРСКАЯ ЛИНИЯ НЕДОСТУПНА')+'</small><strong>'+(p.realOdds&&Number.isFinite(Number(p.fair))?Number(p.fair).toFixed(2):'—')+'</strong></div></article>'
-      ).join('');
-    }
+    const list=$('forecast-body')?.querySelector('.minimal-picks');if(!list)return;
+    if(!model.picks.length){list.innerHTML='<div class="analysis-empty">Нет подходящих экспертных исходов для этого матча.</div>';return;}
+    list.innerHTML=model.picks.map(p=>'<article class="minimal-pick"><div class="minimal-pick-copy"><span>'+esc(p.source||'БУКМЕКЕРСКАЯ ЛИНИЯ')+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>КОЭФФИЦИЕНТ</small><strong>'+Number(p.fair).toFixed(2)+'</strong></div></article>').join('');
   }
   function americanToDecimal(value,decimal=false){
     if(value&&typeof value==='object'){
@@ -304,60 +298,30 @@
   }
   async function loadRecentForecast(e){
     const list=$('forecast-body')?.querySelector('.minimal-picks');
-    if(list)list.innerHTML='<div class="analysis-loading"><span class="spinner"></span><b>Анализируем матч и проверяем букмекерские котировки…</b></div>';
-    const [homeForm,awayForm,rawOdds]=await Promise.all([
-      fetchRecentTeamForm(e,e.home),
-      fetchRecentTeamForm(e,e.away),
-      fetchRealMatchOdds(e)
-    ]);
+    if(list)list.innerHTML='<div class="analysis-loading"><span class="spinner"></span><b>Анализируем форму команд и сверяем букмекерскую линию…</b></div>';
+    const [homeForm,awayForm,rawOdds]=await Promise.all([fetchRecentTeamForm(e,e.home),fetchRecentTeamForm(e,e.away),fetchRealMatchOdds(e)]);
     if(state.activeForecast?.id!==e.id)return;
-
-    // Recent form is the primary model. Season records provide a stable fallback
-    // when ESPN has no accessible schedule for a team or the sample is too short.
-    let expertModel=modelWithRecentForm(e,homeForm,awayForm);
-    let usedFallback=false;
-    if(!expertModel||!expertModel.picks?.length){
-      const base=buildForecast(e);
-      expertModel={...base,picks:base.picks.map((p,i)=>({
-        ...p,
-        family:i===0?'result':'total',
-        probability:p.prob,
-        name:p.name
-      })),confidence:'Оценка по сезонной форме',usedFallback:true};
-      usedFallback=true;
-    }
-
-    const cleanProvider=value=>{
-      const name=String(value||'').trim();
-      if(/(consensus|accuscore|numberfire|teamrankings|projection|predict|model)/i.test(name))return '';
-      return name||'Котировка из спортивного фида';
-    };
-    const odds=rawOdds.map(x=>({...x,source:cleanProvider(x.source)}))
-      .filter(x=>x.source&&Number.isFinite(Number(x.fair))&&Number(x.fair)>1.01);
-    const matchingQuote=pick=>{
-      const wanted=oddsName(pick.name);
-      const matches=odds.filter(q=>oddsName(q.name)===wanted);
-      return matches.sort((x,y)=>x.fair-y.fair)[0]||null;
+    const expertModel=modelWithRecentForm(e,homeForm,awayForm);
+    if(!expertModel||!expertModel.picks?.length){if(list)list.innerHTML='<div class="analysis-empty">Недостаточно свежих матчей для экспертной оценки. Не будем подбирать случайные варианты.</div>';return;}
+    const cleanProvider=value=>{const name=String(value||'').trim();if(/(consensus|accuscore|numberfire|teamrankings|projection|predict|model|espn analytics)/i.test(name))return '';return name||'ESPN · букмекерская линия';};
+    const odds=rawOdds.map(x=>({...x,source:cleanProvider(x.source)})).filter(x=>x.source&&Number.isFinite(Number(x.fair))&&Number(x.fair)>1.5);
+    const findOdds=pick=>{
+      let targetName='';
+      if(pick.family==='result'){if(pick.name==='Победа хозяев')targetName='Победа '+e.home.name;else if(pick.name==='Победа гостей')targetName='Победа '+e.away.name;else if(pick.name==='Ничья')targetName='Ничья';}
+      else if(pick.family==='total')targetName=pick.name;
+      if(!targetName)return null;
+      const matches=odds.filter(x=>oddsName(x.name)===oddsName(targetName));
+      if(!matches.length)return null;
+      const sorted=matches.slice().sort((x,y)=>x.fair-y.fair);
+      return sorted[Math.floor((sorted.length-1)/2)];
     };
     const selected=[];
-    // Show only prices that belong to the exact same market and outcome.
-    // Never attach a 1X2 price to double chance or a different totals line.
-    for(const expertPick of expertModel.picks||[]){
-      const quote=matchingQuote(expertPick);
-      if(!quote)continue;
-      if(selected.some(x=>oddsName(x.name)===oddsName(quote.name)))continue;
-      selected.push({name:quote.name,fair:quote.fair,source:quote.source,expertProbability:expertPick.probability??expertPick.prob,realOdds:true});
+    for(const expertPick of expertModel.picks){
+      const quote=findOdds(expertPick);
+      selected.push(quote?{...quote,expertProbability:expertPick.probability,edge:(expertPick.probability*quote.fair)-1,realOdds:true}:{name:expertPick.name,fair:expertPick.fair,source:'ЭКСПЕРТНАЯ ОЦЕНКА',expertProbability:expertPick.probability,realOdds:false});
       if(selected.length===2)break;
     }
-    if(selected.length<2){
-      const ranked=odds.slice().sort((x,y)=>x.fair-y.fair);
-      for(const quote of ranked){
-        if(selected.length===2)break;
-        if(selected.some(x=>oddsName(x.name)===oddsName(quote.name)))continue;
-        selected.push({name:quote.name,fair:quote.fair,source:quote.source,realOdds:true});
-      }
-    }
-    updateRecentForecast(e,{picks:selected,confidence:expertModel.confidence,usedFallback});
+    updateRecentForecast(e,{picks:selected,confidence:expertModel.confidence});
   }
   function closeForecast(){
     const modal=$('forecast-modal');
