@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&display=swap');
 /* AGENT PROGNOZ · LiveScore x Apple */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 :root{color-scheme:dark;--bg:#090a0c;--panel:#111316;--panel2:#171a1e;--panel3:#20242a;--line:rgba(255,255,255,.075);--line2:rgba(255,255,255,.13);--text:#f5f5f7;--muted:#92979f;--subtle:#626871;--accent:#d9dce1;--accent2:#aeb4bd;--live:#ff453a;--live-soft:rgba(255,69,58,.12);--font:Inter,-apple-system,BlinkMacSystemFont,"SF Pro Display",system-ui,sans-serif}
@@ -888,7 +889,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex="0"]:foc
 @media(max-width:600px){.insight-title-row{gap:11px}.insight-brand-logo{width:62px!important;height:62px!important;flex-basis:62px}.view-switcher{gap:5px}.view-switch{min-height:46px;padding:0 14px}.insight-copy h2{font-size:23px}}
 
 /* Winter identity: five-second intro, snowfall and restrained festive lights */
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700;800&display=swap');
 .splash{animation:splash-out .45s ease 4.55s forwards;gap:18px;overflow:hidden}
 .splash-mark{width:132px;height:132px;position:relative;z-index:2}
 .splash-mark img{width:100%;height:100%;object-fit:contain}
