@@ -119,18 +119,33 @@
     return {picks,confidence:hasForm?'Низкая · только сезонный баланс':'Низкая · мало статистики',hasForm,lambda:[lh,la]};
   }
   function recentTeamMetrics(payload,teamId,cutoff){
-    const events=payload?.events||payload?.season?.events||[],rows=[];
+    const events=payload?.events||payload?.team?.events||payload?.season?.events||[],rows=[];
+    const scoreOf=value=>{
+      if(value&&typeof value==='object')value=value.displayValue??value.value??value.score;
+      const n=Number(String(value??'').replace(/[^0-9.-]/g,''));
+      return Number.isFinite(n)?n:NaN;
+    };
     for(const entry of events){
-      const event=entry.competitions?.[0]?entry:entry.event||entry,comp=event.competitions?.[0],sides=comp?.competitors||[];
-      const mine=sides.find(x=>String(x.team?.id)===String(teamId)),opponent=sides.find(x=>String(x.team?.id)!==String(teamId));
-      const status=(comp?.status||event.status||{}).type||{};
-      if(!mine||!opponent||!status.completed)continue;
-      const gf=Number(mine.score),ga=Number(opponent.score),date=new Date(event.date||entry.date);
+      const event=entry?.event||entry,comp=event?.competitions?.[0]||entry?.competitions?.[0];
+      const sides=comp?.competitors||event?.competitors||[];
+      const mine=sides.find(x=>String(x.team?.id??x.id)===String(teamId));
+      const opponent=sides.find(x=>String(x.team?.id??x.id)!==String(teamId));
+      if(!mine||!opponent)continue;
+      const status=comp?.status||event?.status||entry?.status||{};
+      const type=status.type||status;
+      const state=String(type.state||status.state||'').toLowerCase();
+      const statusName=String(type.name||status.name||'').toUpperCase();
+      const completed=type.completed===true||status.completed===true||state==='post'||state==='completed'||/FINAL|FULL_TIME|GAME_OVER/.test(statusName);
+      if(!completed)continue;
+      const gf=scoreOf(mine.score),ga=scoreOf(opponent.score);
+      const date=new Date(event.date||entry.date||comp?.date);
       if(!Number.isFinite(gf)||!Number.isFinite(ga)||Number.isNaN(date.getTime())||date>=cutoff)continue;
       rows.push({date,gf,ga});
     }
-    rows.sort((a,b)=>b.date-a.date);const last=rows.slice(0,8);if(!last.length)return null;
-    const weights=last.map((_,i)=>Math.pow(.82,i)),total=weights.reduce((a,b)=>a+b,0);
+    rows.sort((a,b)=>b.date-a.date);
+    const last=rows.slice(0,10);
+    if(!last.length)return null;
+    const weights=last.map((_,i)=>Math.pow(.86,i)),total=weights.reduce((a,b)=>a+b,0);
     const avg=key=>last.reduce((sum,row,i)=>sum+row[key]*weights[i],0)/total;
     return {played:last.length,gf:avg('gf'),ga:avg('ga'),results:last.map(x=>x.gf>x.ga?'W':x.gf===x.ga?'D':'L')};
   }
@@ -139,7 +154,7 @@
     const leaguePath=String(e.id||'').slice(0,String(e.id||'').lastIndexOf(':'));
     if(!leaguePath)return null;
     for(const host of API_HOSTS)try{
-      const url=host+'/'+leaguePath+'/teams/'+encodeURIComponent(team.id)+'/schedule';
+      const url=host+'/'+leaguePath+'/teams/'+encodeURIComponent(team.id)+'/schedule?limit=100';
       const response=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store'});
       if(!response.ok)continue;
       const payload=await response.json();
@@ -216,7 +231,11 @@
     if(state.activeForecast?.id!==e.id)return;
     const model=modelWithRecentForm(e,home,away);
     if(model)updateRecentForecast(e,model);
-    else if(note)note.textContent='ESPN не вернул достаточную историю обеих команд. Показана базовая оценка, а не персональный прогноз. Не используйте её как ставочный сигнал.';
+    else{
+      const list=$('forecast-body')?.querySelector('.minimal-picks');
+      if(list)list.innerHTML='<div class="analysis-empty">Персональный прогноз не опубликован: ESPN не предоставил проверяемую историю обеих команд. Вместо одинаковой шаблонной ставки показывать случайную оценку не будем.</div>';
+      if(note)note.textContent='Недостаточно подтверждённых данных для расчёта вероятностей и коэффициентов.';
+    }
   }
   function closeForecast(){
     const modal=$('forecast-modal');
@@ -318,9 +337,9 @@
         '</div>'+
         '<div class="forecast-match-footer"><span>'+(e.kind==='hockey'?'ХОККЕЙ':'ФУТБОЛ')+'</span><span>'+(e.live?'LIVE':e.completed?'ЗАВЕРШЁН':'НАЧАЛО · '+timeText)+'</span></div>'+
       '</section>'+
-      '<section class="minimal-picks" aria-label="Два прогноза">'+model.picks.slice(0,2).map((p,i)=>
-        '<article class="minimal-pick"><div class="minimal-pick-copy"><span>ПРОГНОЗ 0'+(i+1)+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>КОЭФФИЦИЕНТ</small><strong>'+p.fair.toFixed(2)+'</strong></div></article>'
-      ).join('')+'</section>'+
+      '<section class="minimal-picks" aria-label="Два прогноза">'+(!e.live&&!e.completed?
+        '<div class="analysis-loading"><span class="spinner"></span><b>Рассчитываем прогноз по статистике команд…</b></div>':
+        '<div class="analysis-empty">Для live и завершённых матчей предварительный прогноз не публикуется.</div>')+'</section>'+
       '<p class="minimal-picks-note">'+(!e.live&&!e.completed?'Анализируем последние матчи команд и пересчитываем вероятности…':'Предварительная модельная оценка. Котировки не являются линией букмекера.')+'</p>'+
       '<button type="button" id="save-forecast" class="save-forecast '+(state.saved.some(x=>x.id===e.id)?'is-saved':'')+'">'+(state.saved.some(x=>x.id===e.id)?'✓ Сохранено':'＋ Сохранить матч')+'</button>';
     modal.hidden=false;
