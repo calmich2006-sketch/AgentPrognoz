@@ -226,7 +226,7 @@
             picks.push({name:'Победа '+e.home.name, fair:home, source:provider, market:'1X2'});
             picks.push({name:'Ничья',fair:draw,source:provider,market:'1X2'});
             picks.push({name:'Победа '+e.away.name,fair:away,source:provider,market:'1X2'});
-          }else if(home&&away){
+          }else if(home&&away&&e.kind==='hockey'){
             picks.push({name:'Победа '+e.home.name,fair:home,source:provider,market:'Победитель матча'});
             picks.push({name:'Победа '+e.away.name,fair:away,source:provider,market:'Победитель матча'});
           }
@@ -284,24 +284,50 @@
   }
   async function loadRecentForecast(e){
     const list=$('forecast-body')?.querySelector('.minimal-picks');
-    if(list)list.innerHTML='<div class="analysis-loading"><span class="spinner"></span><b>Ищем актуальные букмекерские котировки…</b></div>';
-    const picks=await fetchRealMatchOdds(e);
+    if(list)list.innerHTML='<div class="analysis-loading"><span class="spinner"></span><b>Анализируем форму команд и сверяем букмекерскую линию…</b></div>';
+    const [homeForm,awayForm,rawOdds]=await Promise.all([
+      fetchRecentTeamForm(e,e.home),
+      fetchRecentTeamForm(e,e.away),
+      fetchRealMatchOdds(e)
+    ]);
     if(state.activeForecast?.id!==e.id)return;
-    const unique=[];
-    for(const pick of picks){
-      if(pick.fair<=1.5||!Number.isFinite(pick.fair))continue;
-      if(unique.some(x=>x.name===pick.name&&x.market===pick.market))continue;
-      unique.push(pick);
+
+    // Модель выбирает рынки по последним матчам; котировка берётся только из реальной линии.
+    const expertModel=modelWithRecentForm(e,homeForm,awayForm);
+    if(!expertModel||!expertModel.picks?.length){
+      if(list)list.innerHTML='<div class="analysis-empty">Недостаточно свежих матчей для экспертной оценки. Не будем подменять её случайными вариантами.</div>';
+      return;
     }
-    // Never combine mutually exclusive outcomes from the same market in one forecast.
+    const cleanProvider=value=>{
+      const name=String(value||'').trim();
+      if(!name||/(consensus|accuscore|numberfire|teamrankings|projection|predict|model|espn analytics)/i.test(name))return '';
+      return name;
+    };
+    const odds=rawOdds.map(x=>({...x,source:cleanProvider(x.source)}))
+      .filter(x=>x.source&&Number.isFinite(x.fair)&&x.fair>1.5);
+    const findOdds=pick=>{
+      let targetName='';
+      if(pick.family==='result'){
+        if(pick.name==='Победа хозяев')targetName='Победа '+e.home.name;
+        else if(pick.name==='Победа гостей')targetName='Победа '+e.away.name;
+        else if(pick.name==='Ничья')targetName='Ничья';
+      }else if(pick.family==='total'){
+        targetName=pick.name;
+      }
+      if(!targetName)return null;
+      const matches=odds.filter(x=>x.name===targetName);
+      if(!matches.length)return null;
+      return matches.sort((a,b)=>b.fair-a.fair)[0];
+    };
     const selected=[];
-    for(const pick of unique){
+    for(const expertPick of expertModel.picks){
+      const quote=findOdds(expertPick);
+      if(!quote)continue;
+      selected.push({...quote,expertProbability:expertPick.probability,edge:(expertPick.probability*quote.fair)-1});
       if(selected.length===2)break;
-      if(selected.some(x=>x.market===pick.market))continue;
-      selected.push(pick);
     }
-    if(selected.length)updateRecentForecast(e,{picks:selected.map(x=>({...x,source:x.source}))});
-    else if(list)list.innerHTML='<div class="analysis-empty">Для этого матча ESPN не предоставил актуальные букмекерские котировки. Расчётные коэффициенты вместо реальной линии не показываем.</div>';
+    if(selected.length)updateRecentForecast(e,{picks:selected,confidence:expertModel.confidence});
+    else if(list)list.innerHTML='<div class="analysis-empty">Экспертная модель не нашла подходящих исходов с подтверждёнными котировками букмекера. Расчётные коэффициенты не подставляем.</div>';
   }
   function closeForecast(){
     const modal=$('forecast-modal');
