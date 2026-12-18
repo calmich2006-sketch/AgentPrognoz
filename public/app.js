@@ -197,7 +197,7 @@
       list.innerHTML='<div class="analysis-empty">Нет достаточно вероятных исходов с расчётным коэффициентом строго выше 1.50. Модель не будет искусственно подбирать ставки.</div>';
     }else{
       list.innerHTML=model.picks.map((p,i)=>
-        '<article class="minimal-pick"><div class="minimal-pick-copy"><span>'+esc(p.source||'БУКМЕКЕРСКАЯ ЛИНИЯ')+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>КОЭФФИЦИЕНТ</small><strong>'+p.fair.toFixed(2)+'</strong></div></article>'
+        '<article class="minimal-pick"><div class="minimal-pick-copy"><span>'+esc(p.source||(p.realOdds?'БУКМЕКЕРСКАЯ ЛИНИЯ':'РАСЧЁТ МОДЕЛИ'))+'</span><b>'+esc(p.name)+'</b></div><div class="minimal-pick-odds"><small>'+(p.realOdds?'КОЭФФИЦИЕНТ':'ОЦЕНКА МОДЕЛИ')+'</small><strong>'+Number(p.fair).toFixed(2)+'</strong></div></article>'
       ).join('');
     }
   }
@@ -284,7 +284,7 @@
   }
   async function loadRecentForecast(e){
     const list=$('forecast-body')?.querySelector('.minimal-picks');
-    if(list)list.innerHTML='<div class="analysis-loading"><span class="spinner"></span><b>Анализируем форму команд и сверяем букмекерскую линию…</b></div>';
+    if(list)list.innerHTML='<div class="analysis-loading"><span class="spinner"></span><b>Анализируем матч и проверяем букмекерские котировки…</b></div>';
     const [homeForm,awayForm,rawOdds]=await Promise.all([
       fetchRecentTeamForm(e,e.home),
       fetchRecentTeamForm(e,e.away),
@@ -292,42 +292,57 @@
     ]);
     if(state.activeForecast?.id!==e.id)return;
 
-    // Модель выбирает рынки по последним матчам; котировка берётся только из реальной линии.
-    const expertModel=modelWithRecentForm(e,homeForm,awayForm);
+    // Recent form is the primary model. Season records provide a stable fallback
+    // when ESPN has no accessible schedule for a team or the sample is too short.
+    let expertModel=modelWithRecentForm(e,homeForm,awayForm);
+    let usedFallback=false;
     if(!expertModel||!expertModel.picks?.length){
-      if(list)list.innerHTML='<div class="analysis-empty">Недостаточно свежих матчей для экспертной оценки. Не будем подменять её случайными вариантами.</div>';
-      return;
+      const base=buildForecast(e);
+      expertModel={...base,picks:base.picks.map((p,i)=>({
+        ...p,
+        family:i===0?'result':'total',
+        probability:p.prob,
+        name:p.name
+      })),confidence:'Оценка по сезонной форме',usedFallback:true};
+      usedFallback=true;
     }
+
     const cleanProvider=value=>{
       const name=String(value||'').trim();
       if(!name||/(consensus|accuscore|numberfire|teamrankings|projection|predict|model|espn)/i.test(name))return '';
       return name;
     };
     const odds=rawOdds.map(x=>({...x,source:cleanProvider(x.source)}))
-      .filter(x=>x.source&&Number.isFinite(x.fair)&&x.fair>1.5);
+      .filter(x=>x.source&&Number.isFinite(x.fair)&&x.fair>1.01);
     const findOdds=pick=>{
-      let targetName='';
+      const names=[];
       if(pick.family==='result'){
-        if(pick.name==='Победа хозяев')targetName='Победа '+e.home.name;
-        else if(pick.name==='Победа гостей')targetName='Победа '+e.away.name;
-        else if(pick.name==='Ничья')targetName='Ничья';
+        if(pick.name==='Победа хозяев')names.push('Победа '+e.home.name);
+        else if(pick.name==='Победа гостей')names.push('Победа '+e.away.name);
+        else if(pick.name==='Ничья')names.push('Ничья');
+        else if(pick.name.includes('(1X)'))names.push('Победа '+e.home.name+' или ничья (1X)');
+        else if(pick.name.includes('(X2)'))names.push('Победа '+e.away.name+' или ничья (X2)');
       }else if(pick.family==='total'){
-        targetName=pick.name;
+        names.push(pick.name);
       }
-      if(!targetName)return null;
-      const matches=odds.filter(x=>x.name===targetName);
-      if(!matches.length)return null;
-      return matches.sort((a,b)=>b.fair-a.fair)[0];
+      const matches=odds.filter(x=>names.includes(x.name));
+      return matches.sort((a,b)=>b.fair-a.fair)[0]||null;
     };
     const selected=[];
     for(const expertPick of expertModel.picks){
       const quote=findOdds(expertPick);
-      if(!quote)continue;
-      selected.push({...quote,expertProbability:expertPick.probability,edge:(expertPick.probability*quote.fair)-1});
+      selected.push({
+        name:expertPick.name,
+        fair:quote?.fair??expertPick.fair,
+        source:quote?.source??'РАСЧЁТ МОДЕЛИ · БУКМЕКЕРСКОЙ ЛИНИИ НЕТ',
+        expertProbability:expertPick.probability??expertPick.prob,
+        realOdds:Boolean(quote)
+      });
       if(selected.length===2)break;
     }
-    if(selected.length)updateRecentForecast(e,{picks:selected,confidence:expertModel.confidence});
-    else if(list)list.innerHTML='<div class="analysis-empty">Экспертная модель не нашла подходящих исходов с подтверждёнными котировками букмекера. Расчётные коэффициенты не подставляем.</div>';
+    // Always show two model-selected outcomes; real sportsbook prices replace
+    // estimates only when an actual matching market/provider quote exists.
+    updateRecentForecast(e,{picks:selected,confidence:expertModel.confidence,usedFallback});
   }
   function closeForecast(){
     const modal=$('forecast-modal');
