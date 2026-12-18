@@ -812,6 +812,31 @@
     const button=event.target.closest('[data-page]');
     if(button)showPage(button.dataset.page);
   });
+  const adminUserId=Number(tg?.initDataUnsafe?.user?.id||0);
+  const unabatedAdmin=$('unabated-admin');
+  if(unabatedAdmin&&adminUserId===8547252242){
+    unabatedAdmin.hidden=false;
+    const saveButton=$('unabated-save');
+    saveButton?.addEventListener('click',()=>{
+      const apiKey=$('unabated-key')?.value?.trim()||'';
+      const status=$('unabated-status');
+      if(!apiKey){status.textContent='Вставь новый API-ключ.';return;}
+      const serverless=tg?.Serverless;
+      if(!serverless?.call){status.textContent='Serverless API недоступен. Открой приложение внутри Telegram.';return;}
+      saveButton.disabled=true;status.textContent='Сохраняю ключ на сервере…';
+      serverless.call('setupUnabated',{apiKey},(err,result)=>{
+        $('unabated-key').value='';
+        if(err||!result?.ok){status.textContent='Не удалось сохранить ключ: '+(result?.error||err?.message||'ошибка сервера');saveButton.disabled=false;return;}
+        status.textContent='Ключ сохранён. Проверяю доступные лиги…';
+        serverless.call('getUnabatedLeagues',{},(leagueErr,leagueResult)=>{
+          saveButton.disabled=false;
+          if(leagueErr||!leagueResult?.ok){status.textContent='Ключ сохранён, но проверка не прошла: '+(leagueResult?.error||leagueErr?.message||'ошибка источника');return;}
+          const names=(leagueResult.leagues||[]).map(x=>x.fullName||x.name).filter(Boolean);
+          status.textContent='Подключено. Доступно лиг: '+names.length+(names.length?' — '+names.slice(0,8).join(', '):'');
+        });
+      });
+    });
+  }
   renderTelegramProfile();
   renderSaved();
   $('saved-list').addEventListener('click',ev=>{const b=ev.target.closest('[data-remove-saved]');if(!b)return;state.saved=state.saved.filter(x=>x.id!==b.dataset.removeSaved);persistSaved();renderSaved();});
