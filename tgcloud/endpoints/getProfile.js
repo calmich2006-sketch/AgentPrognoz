@@ -158,6 +158,13 @@ export default async function (input, ctx) {
   const owner = { ':id': u.id };
   const { action = 'load' } = input || {};
   const now = Date.now();
+  const midnight=Math.floor((now+10800000)/86400000)*86400000-10800000;
+  const window={...owner,':from':midnight,':until':midnight+86400000};
+  const today='FROM games WHERE owner=:id AND started>=:from AND started<:until';
+  async function attempts(){
+    const {used}=await db.get('SELECT count(*) AS used '+today,window);
+    return {left:Math.max(0,3-used),reset:window[':until']};
+  }
   if (action==='demo'||action==='day')return operation(input,user,owner,now);
   if (action==='results'){
     const rows=await db.all('SELECT key,kick,verdict FROM archive WHERE verdict IS NOT NULL AND kick BETWEEN :from AND :now',
@@ -195,18 +202,28 @@ export default async function (input, ctx) {
       await db.run('INSERT INTO favorites(key,owner,category,payload,added) VALUES(:key,:id,:cat,:data,:now) ON CONFLICT(key) DO NOTHING',
         {...params, ':cat':category, ':data':JSON.stringify(data), ':now':now});
     } else await db.run('DELETE FROM favorites WHERE owner=:id AND key=:key', params);
-  } else if (action === 'start' || action === 'finish') {
+  } else if (['start','finish','abandon'].includes(action)) {
     check(typeof input.game === 'string' && /^[a-f0-9-]{36}$/.test(input.game));
     const params = {...owner, ':key':u.id + ':' + input.game};
     if (action === 'start') {
       check([input.team,input.rival].every(v => Number.isInteger(v) && v >= 0 && v < 48) && input.team !== input.rival);
-      await db.run('INSERT INTO games(key,owner,team,rival,started) VALUES(:key,:id,:team,:rival,:now) ON CONFLICT(key) DO NOTHING',
-        {...params, ':team':input.team, ':rival':input.rival, ':now':now});
-      return {authenticated:true, user};
+      // Reserve a loss on the server before the pitch opens. Even a killed
+      // WebView with no network at exit cannot refund this attempt.
+      const inserted=await db.run(`INSERT INTO games(key,owner,team,rival,started,finished,delta)
+        SELECT :key,:id,:team,:rival,:now,:now,-10 WHERE (SELECT count(*) ${today})<3
+        ON CONFLICT(key) DO NOTHING`,
+        {...params,...window,':team':input.team,':rival':input.rival,':now':now});
+      return {authenticated:true,user,started:inserted.rowsAffected===1,attempts:await attempts()};
     }
-    await db.run('UPDATE games SET finished=:now,scored=:a,conceded=:b,delta=:delta WHERE owner=:id AND key=:key AND finished IS NULL AND started<=:earliest',
-      {...params, ...outcome(input.shots), ':now':now, ':earliest':now-8000});
-    check(await db.get('SELECT delta FROM games WHERE owner=:id AND key=:key AND finished IS NOT NULL', params));
+    const open='WHERE owner=:id AND key=:key AND scored IS NULL AND conceded IS NULL';
+    if(action==='abandon'){
+      await db.run('UPDATE games SET finished=:now,conceded=0,delta=-10 '+open,{...params,':now':now});
+    }else{
+      await db.run('UPDATE games SET finished=:now,scored=:a,conceded=:b,delta=:delta '+open+
+        ' AND started<=:earliest AND started>=:limit',
+        {...params,...outcome(input.shots),':now':now,':earliest':now-8000,':limit':now-3600000});
+      check(await db.get('SELECT delta FROM games WHERE owner=:id AND key=:key AND scored IS NOT NULL',params));
+    }
   } else check(action === 'history');
 
   const offset = action === 'history' ? input.offset : 0;
@@ -228,7 +245,7 @@ export default async function (input, ctx) {
   const orders=await db.all('SELECT key,purchased FROM unlocks WHERE owner=:id ORDER BY purchased DESC',owner);
   const owned=Object.fromEntries(orders.map(r=>[r.key.slice(String(u.id).length+1),r.purchased]));
   const hidden=Object.fromEntries(rows.filter(r=>r.category==='hidden').map(r=>[r.payload,r.added]));
-  return {passes,owned,hidden,color:reward?.color, awarded:reward?.awarded || 0,
+  return {attempts:await attempts(),passes,owned,hidden,color:reward?.color, awarded:reward?.awarded || 0,
     authenticated:true, user, id:user.id, firstName:user.first_name, username:user.username,
     languageCode:user.language_code, theme:account.theme, filters:JSON.parse(account.preferences),
     saved:items('match'), teams:items('team'),

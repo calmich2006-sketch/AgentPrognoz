@@ -87,11 +87,21 @@ class History:
         levels, mean = prior
         weights = model.coef_[0]
         base = (model.intercept_[0] + levels * weights[0]).round(6).tolist()
-        teams = {}
+        teams, recent = {}, {}
         for ident, name in clubs.items():
             home = self.effect(name, 0, now, mean)
             away = self.effect(name, 1, now, mean)
             if home is not None and away is not None:
+                # Match totals, not a team's individual counters. Keep the
+                # latest five valid observations at each relevant venue.
+                recent[ident] = [
+                    [
+                        int(n)
+                        for kick, v, n in self.clubs[name]
+                        if v == venue and kick < now and (now - kick).days <= 365
+                    ][-5:]
+                    for venue in (0, 1)
+                ]
                 teams[ident] = [
                     round(float(home @ weights[1:3]), 6),
                     round(float(away @ weights[3:5]), 6),
@@ -103,7 +113,25 @@ class History:
             "lines": self.lines.tolist(),
             "base": base,
             "teams": teams,
+            "recent": recent,
         }
+
+
+def venue_scores(frame, clubs, now):
+    # Scores always stay in home / away order. Select the last five at
+    # each venue before publication, never the fixture being forecast.
+    games = defaultdict(lambda: [deque(maxlen=5), deque(maxlen=5)])
+    columns = ["kick", "home", "away", "FTHG", "FTAG"]
+    for kick, home, away, h, a in frame[columns].itertuples(index=False, name=None):
+        if kick < now and (now - kick).days <= 365:
+            pair = [int(h), int(a)]
+            games[home][0].append(pair)
+            games[away][1].append(pair)
+    return {
+        key: [list(matches) for matches in games[name]]
+        for key, name in clubs.items()
+        if name in games
+    }
 
 
 def fit(rows):
@@ -141,7 +169,7 @@ def build(refresh=False, holdout=None):
     now = utc()
     clubs = json.loads(Path(__file__).with_name("clubs.json").read_text())
     samples = defaultdict(list)
-    histories = {}
+    histories, scores = {}, {}
     data = {}
     for code, league in clubs.items():
         cfg = dict(config(), league=code, first=season(now) - 3)
@@ -155,6 +183,7 @@ def build(refresh=False, holdout=None):
         except (ValueError, KeyError, OSError) as exc:
             logger.warning("Skipping {}: {}", code, exc)
             continue
+        scores[code] = venue_scores(frame, league['teams'], now)
         histories[code] = {}
         for stat, lines in LINES.items():
             history = History(lines)
@@ -177,6 +206,7 @@ def build(refresh=False, holdout=None):
                 entry = data.setdefault(
                     league["id"], {"slug": league["slug"], "markets": {}}
                 )
+                entry["scores"] = scores[code]
                 entry["markets"][stat] = snap
     if not data:
         raise ValueError("No current statistics")

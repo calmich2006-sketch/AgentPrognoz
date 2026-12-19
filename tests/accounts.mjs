@@ -168,3 +168,46 @@ test('buying a match creates a persistent favorite, removing it retains access',
  assert.equal((await call(id,req)).paid,0);
  assert.equal((await call(id)).saved.length,0);
 });
+
+test('three shared attempts, crash loss, abandon, one completion and Moscow reset',async()=>{
+ const id=2999;
+ const before=Date.parse('2026-12-20T20:59:00Z');
+ clock.now=()=>before;
+ try{
+  await call(id);
+  const games=Array.from({length:6},()=>({action:'start',game:randomUUID(),team:1,rival:2}));
+  const responses=await Promise.all(games.map(input=>call(id,input)));
+  const accepted=games.filter((g,i)=>responses[i].started);
+  assert.equal(accepted.length,3);
+  const [closed,played,crash]=accepted;
+  assert.equal((await call(id,crash)).started,false);
+  const profile=await call(id);
+  assert.equal(profile.attempts.left,0);
+  assert.equal(profile.stats.balance,80);
+  assert.equal(profile.stats.played,3);
+  clock.now=()=>before+20000;
+  const abandon={action:'abandon',game:closed.game};
+  await call(id,abandon);
+  await call(id,abandon);
+  const shots=[[true,true,true],[false,false,false]];
+  await assert.rejects(call(id,{...closed,action:'finish',shots}));
+  await call(id,{...played,action:'finish',shots});
+  const final=await call(id,{...played,action:'abandon'});
+  assert.equal(final.stats.balance,95);
+  assert.equal(final.stats.wins,1);
+  assert.equal(final.history.filter(g=>g.scored==null).length,2);
+  assert.equal((await call(id+1)).attempts.left,3);
+  clock.now=()=>before+60000;
+  assert.equal((await call(id)).attempts.left,3);
+  assert.equal((await call(id,{...crash,game:randomUUID()})).attempts.left,2);
+ }finally{clock.now=()=>epoch}
+});
+
+test('global results require neither an unlock nor a pass and contain no private fields',async()=>{
+ const key='football:8064',kick=epoch-3600000;
+ sqlite.prepare('INSERT INTO archive(key,kick,made,report,verdict) VALUES(?,?,?,?,?)').run(key,kick,kick-1,'{}',1);
+ for(const id of [8157,8158]){
+  const {results}=await call(id,{action:'results'});
+  assert.deepEqual({...results.find(r=>r.key===key)},{key,kick,verdict:1});
+ }
+});

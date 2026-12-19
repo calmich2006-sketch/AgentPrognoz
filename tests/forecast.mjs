@@ -126,3 +126,25 @@ test('server uses the requested active event, validates scores and supports a sc
   comp.status.type.completed=true;
   assert.equal(m.fromSummary({header},'football','42',Date.now()),null);
 });
+
+test('venue examples count each side separately and narration omits prices',()=>{
+ const game={...base,home:{id:'1',name:'A'},away:{id:'2',name:'B'},date:new Date(Date.now()+3600000).toISOString(),competitionId:'7'};
+ const row={through:data.created,lines:[9.5],base:[0],teams:{1:[.65,0],2:[0,0]},recent:{1:[[10,9,15,11,4],[]],2:[[],[12,11,5]]}};
+ const picks=model.predictions(game,null,{created:data.created,leagues:{7:{markets:{corners:row}}}});
+ const text=picks.find(p=>p.family==='corners').reason;
+ assert.match(text,/3 из 5/);
+ assert.match(text,/2 из 3/);
+ assert.match(text,/66%/);
+ assert.doesNotMatch(text,/коэффициент/i);
+ const html=api.pickList(game);
+ assert.doesNotMatch(html.match(/data-speech="[^"]+"/g).join(' '),/%|коэффициент/i);
+});
+
+test('express separates return from net and rejects invalid stakes and prices',()=>{
+ const calc=new Function(html.slice(html.indexOf('function payout('),html.indexOf('const expressGames='))+';return payout')();
+ const picks=[{dec:1.6},{dec:2,estimated:true}];
+ assert.deepEqual(calc('100,50',picks),{value:321.6,odds:3.2,estimated:true,net:321.6-100.5});
+ for(const invalid of ['0','-1','','1e6','0.005','NaN'])assert.equal(calc(invalid,picks),null);
+ assert.equal(calc('50',[picks[0]]),null);
+ assert.equal(calc('50',[picks[0],{dec:NaN}]),null);
+});

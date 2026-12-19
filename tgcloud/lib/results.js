@@ -46,7 +46,7 @@ export function outcome(report,kind,comp,box=[]){
 export function legacyPick(pick){
   if(pick.family)return pick;
   const label=pick.label||'';
-  const base={...pick,reason:'Сохранённый прогноз до начала матча. Коэффициент на момент выбора — '+String(pick.dec).replace('.',',')+'.'};
+  const base={...pick,reason:'Архивный прогноз. На момент выбора подробная статистика не сохранялась.'};
   const side=label.includes('{home}')?'home':label.includes('{away}')?'away':null;
   const direct={'Ничья':'draw','Без ничьей':'12','Не проиграет · {home}':'1X','Не проиграет · {away}':'X2',
     'Победа · {home}':'home','Победа · {away}':'away'}[label];

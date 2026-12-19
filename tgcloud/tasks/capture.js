@@ -1,4 +1,5 @@
 import {cache,db,fetch,tasks} from 'sdk';
+import {leagues} from '../lib/snapshots.js';
 import {fromSummary} from '../lib/match.js';
 import {publish} from '../lib/records.js';
 import {outcome,legacyPick} from '../lib/results.js';
@@ -26,16 +27,18 @@ function compact(event){
     competitions:[{id:c.id,date:c.date||event.date,status:c.status||event.status,competitors,odds}]};
 }
 
-async function collect(kind,day){
-  const response=await fetch(root+paths[kind]+'/scoreboard?limit=500&dates='+day);
+async function collect(kind,day,slug){
+  const path=slug?'soccer/'+slug:paths[kind];
+  const response=await fetch(root+path+'/scoreboard?limit=500&dates='+day);
   if(!response.ok)throw Error('Scoreboard '+response.status);
   const {events}=await response.json();
+  if(!events?.length)return;
   const now=Date.now();
   const rows=await db.all('SELECT key,kick,verdict FROM archive WHERE kick BETWEEN :start AND :end',
     {':start':now-4*86400000,':end':now+4*86400000});
   const index=new Map(rows.map(r=>[r.key,r]));
   // Import actual legacy purchases only. Do not generate picks from past scores.
-  const legacy=await db.all('SELECT key,payload,updated FROM unlocks WHERE updated>=:cutoff AND updated<:now ORDER BY updated ASC LIMIT 500',
+  const legacy=slug?[]:await db.all('SELECT key,payload,updated FROM unlocks WHERE updated>=:cutoff AND updated<:now ORDER BY updated ASC LIMIT 500',
     {':cutoff':now-9*86400000,':now':now});
   const candidates=new Set((events||[]).map(e=>kind+':'+e.id));
   for(const item of legacy){
@@ -58,7 +61,7 @@ async function collect(kind,day){
     return status.type?.state==='pre'&&kick>now&&kick!==row?.kick;
   }).map(compact);
   if(!games.length)return;
-  const prefix=kind+':'+day+':'+now+':';
+  const prefix=kind+':'+(slug||'all')+':'+day+':'+now+':';
   for(let i=0;i<games.length;i+=chunk)
     await cache.set(prefix+i,games.slice(i,i+chunk),{ttl:1800});
   await tasks.enqueue('capture',{kind,prefix,offset:0,size:games.length});
@@ -90,10 +93,16 @@ export default async function(input){
     const now=Date.now(),offset=[0,-1,1,0,-1,-2][Math.floor(now/600000)%6];
     const day=new Date(now+offset*86400000).toISOString().slice(0,10).replace(/-/g,'');
     for(const kind of Object.keys(paths))await tasks.enqueue('capture',{kind,day});
+    // ESPN's global board omits some competitions. Cover each extra
+    // league regularly, including late kickoffs across day boundaries.
+    const stamp=i=>new Date(now+i*86400000).toISOString().slice(0,10).replace(/-/g,'');
+    const range=stamp(-2)+'-'+stamp(1);
+    for(let i=Math.floor(now/600000)%12;i<leagues.length;i+=12)
+      await tasks.enqueue('capture',{kind:'football',slug:leagues[i],day:range});
     return;
   }
   const {kind,day,prefix,offset,size}=input;
-  if(!prefix)return collect(kind,day);
+  if(!prefix)return collect(kind,day,input.slug);
   if(offset+chunk<size)await tasks.enqueue('capture',{kind,prefix,offset:offset+chunk,size});
   for(const header of await cache.get(prefix+offset)||[]){
     try{await processGame(kind,header)}catch(err){console.warn('Retry on next scoreboard',header.id,String(err))}
