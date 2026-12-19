@@ -31,6 +31,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Test accounts
+        run: node --test tests/accounts.mjs
+
       - name: Deploy to Telegram Serverless
         env:
           TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
@@ -49,6 +52,7 @@ jobs:
 
             if [ "$status" -eq 0 ]; then
               rm -f "$log_file"
+              npx --yes --package=@tgcloud/cli tgcloud migrate --safe
               exit 0
             fi
 

@@ -1599,11 +1599,6 @@ function badge(team){
   const logo=team.logo?.startsWith('https://')?`<img alt="" width="64" height="64" loading="lazy" data-backup="${esc(team.altLogo||'')}" src="${esc(team.logo)}">`:'';
   return `<span class="crest" aria-hidden="true"><svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round" text-anchor="middle">${crests[team.name]||fallback}</svg>${logo}</span>`;
 }
-const get=(key,def)=>{try{return localStorage.getItem('agentprognoz-'+key)??def}catch{return def}};
-const write=(key,value)=>{try{localStorage.setItem('agentprognoz-'+key,value)}catch{notify('Не удалось сохранить изменения')}};
-function storedList(key){
-  try{const items=JSON.parse(get(key,'[]'));return Array.isArray(items)?items:[]}catch{return []}
-}
 const today=()=>dateKey(new Date());
 function shift(key,n){const d=dateFromKey(key);d.setDate(d.getDate()+n);return dateKey(d)}
 const longDate=new Intl.DateTimeFormat('ru',{day:'numeric',month:'long'});
@@ -1612,11 +1607,7 @@ function fmt(key,options){const d=dateFromKey(key);return options?d.toLocaleDate
 const timeOf=e=>localClock.format(new Date(e.date));
 const defaults=()=>({kind:'',country:'',league:'',status:'',sort:'',query:''});
 const state={
-  tab:0,day:today(),filter:defaults(),theme:get('appearance-v2','dark'),
-
-  saved:storedList('saved-matches').filter(x=>!x.demo&&!x.id.startsWith('demo:')).map(x=>typeof x.home==='string'?
-    {...x,home:{name:x.home},away:{name:x.away},day:localDateKey(x.date),rawId:x.id.split(':')[1],snapshot:true}:x),
-  teams:storedList('teams').filter(t=>t.id||t.logo),events:[],activeForecast:null,match:null,sub:0,
+  tab:0,day:today(),filter:defaults(),theme:'dark',saved:[],teams:[],events:[],activeForecast:null,match:null,sub:0,
   fav:0,err:'',busy:false
 };
 // Additional competitions complement the international scoreboard.
@@ -1888,13 +1879,78 @@ function favorites(){
 let tg;
 const arena=document.createElement('dialog');
 arena.id='arena';arena.setAttribute('aria-label','Серия пенальти');document.body.append(arena);
-const profileID=()=>tg?.initDataUnsafe?.user?.id||'guest';
-const wallet=()=>'balance-'+profileID();
-function credits(){
- const old='shootout-'+profileID();
- const points=Number(get(wallet(),get(old,'0')))||0;
- if(get(wallet(),null)===null&&points)write(wallet(),points);
- return points;
+let account=null, syncing=false, syncError=false;
+const pending=[];
+const credits=()=>account?.stats.balance??0;
+function requestProfile(input){
+ return new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(Error('timeout')),12000);
+  tg.Serverless.call('getProfile',input,(err,data)=>{
+   clearTimeout(timer);
+   if(err||!data?.authenticated||!data.user||account&&account.user.id!==data.user.id)reject(Error('profile'));
+   else resolve(data);
+  });
+ });
+}
+function applyProfile(data){
+ account=data;
+ state.theme=data.theme;
+ state.teams=data.teams;
+ state.saved=data.saved.map(e=>({...e,day:localDateKey(e.date)}));
+ state.filter={...defaults(),...data.filters,query:state.filter.query};
+ syncSaved();
+ const bg=state.theme==='dark'?'#11121a':'#f6f5ef';
+ try{tg.setHeaderColor(bg);tg.setBackgroundColor(bg)}catch{}
+}
+function syncLabel(){
+ return syncError?'Нет синхронизации · Повторить':syncing?'Синхронизация…':'Обновить профиль';
+}
+async function syncProfile(change){
+ if(!tg?.initData||!tg.Serverless?.call)return;
+ if(change)pending.push(change);
+ if(syncing)return;
+ syncing=true;syncError=false;
+ try{
+  let data;
+  do{
+   const next=pending[0];
+   data=await requestProfile(next||{action:'load'});
+   if(next)pending.shift();
+  }while(pending.length);
+  applyProfile(data);
+ }catch{
+  syncError=true;
+  notify('Не удалось синхронизировать профиль. Повторите в профиле.');
+ }finally{
+  syncing=false;
+  const line=arena.querySelector('[data-balance]');
+  if(line)line.textContent=syncError?'Результат не сохранён · Повторить':'Баланс · '+credits();
+  render(true);
+ }
+}
+function refreshProfile(){
+ if(!document.hidden&&!arena.open&&!sheet.open)syncProfile();
+}
+addEventListener('online',refreshProfile);
+document.addEventListener('visibilitychange',refreshProfile);
+function historyRows(rows){
+ return rows.map(g=>`<div class="option row"><span class="name">${clubs[g.team]} · ${clubs[g.rival]}<br><small>${new Date(g.finished).toLocaleDateString('ru')} · ${g.delta>0?'Победа +5':'Поражение −10'}</small></span><b>${g.scored} : ${g.conceded}</b></div>`).join('');
+}
+async function showHistory(offset){
+ try{
+  const {history}=await requestProfile({action:'history',offset});
+  showSheet('История игр','<div class="panel compact">'+historyRows(history)+'</div><div class="row">'+
+   (offset?'<button data-do="history" data-v="'+(offset-20)+'">← Новее</button>':'')+
+   (offset+history.length<account.stats.played?'<button data-do="history" data-v="'+(offset+20)+'">Ранее →</button>':'')+'</div>');
+ }catch{notify('Не удалось загрузить историю')}
+}
+function progressPanel(){
+ const {played,wins,goals}=account.stats;
+ return `<h3 class="eyebrow">Мой прогресс</h3><div class="panel compact">
+  <div class="option row"><span>Игр · ${played}</span><span>Голов · ${goals}</span></div>
+  <div class="option row"><span>Побед · ${wins}</span><span>Поражений · ${played-wins}</span></div>
+  <div class="option row"><span>Доля побед</span><b>${played?Math.round(100*wins/played)+'%':'Пока нет игр'}</b></div></div>
+  ${played?'<h3 class="eyebrow">Последние игры</h3><div class="panel compact">'+historyRows(account.history.slice(0,3))+'</div>'+(played>3?'<button class="action" data-do="history" data-v="0">Вся история →</button>':''):''}`;
 }
 const clubs=['Реал Мадрид','Барселона','Манчестер Сити','Ливерпуль','Бавария','ПСЖ','Арсенал','Интер','Милан','Ювентус','Зенит','Спартак'];
 const shirts=['#f5f2eb','#9b304b','#73c6df','#cb273b','#d33240','#263569','#db3441','#285fd3','#c52b36','#ffffff','#3fa9df','#d53043'];
@@ -1916,7 +1972,7 @@ function chooseClub(){
  };
 }
 function exitGame(){
- shoot?.stop();shoot=null;arena.close();arena.innerHTML='';document.body.style.overflow='';
+ delete arena.dataset.starting;shoot?.stop();shoot=null;arena.close();arena.innerHTML='';document.body.style.overflow='';
  render(true);
 }
 function gameBack(){if(shoot)shoot.pause();else exitGame()}
@@ -1928,7 +1984,16 @@ arena.onclick=e=>{
  else if(a==='pause')gameBack();
  else if(a==='resume')shoot.resume();
  else if(a==='again'){shoot.stop();shoot=null;chooseClub()}
- else if(!shoot)shoot=startShootout(+a);
+ else if(a==='retry'){if(syncError)syncProfile()}
+ else if(!shoot&&!arena.dataset.starting){
+  const team=+a,rival=(team+1+Math.floor(Math.random()*(clubs.length-1)))%clubs.length;
+  const game=crypto.randomUUID();
+  arena.dataset.starting=game;
+  requestProfile({action:'start',team,rival,game}).then(()=>{
+   if(arena.open&&arena.dataset.starting===game)shoot=startShootout(team,rival,game);
+  }).catch(()=>{if(arena.open)arena.querySelector('small').textContent='Нет связи с сервером. Выберите клуб ещё раз.'})
+    .finally(()=>{if(arena.dataset.starting===game)delete arena.dataset.starting});
+ }
 };
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&arena.querySelector(".overlay")?.hidden)shoot?.pause()});
 function winner(a,b,x,y){
@@ -1938,8 +2003,7 @@ function winner(a,b,x,y){
  }
  return x===y&&x>=5?Math.sign(a-b):0;
 }
-function startShootout(team){
- const rival=(team+1+Math.floor(Math.random()*(clubs.length-1)))%clubs.length;
+function startShootout(team,rival,game){
  arena.innerHTML='<canvas aria-label="Поле для свайпов"></canvas><div class="hud"><button class="exitgame" data-g="pause" aria-label="Пауза"><svg style="margin:auto" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button><small id="round"></small><div class="board"></div></div><div class="cue" aria-live="polite"></div><div class="overlay" hidden></div>';
  const find=s=>arena.querySelector(s),cv=find('canvas'),ctx=cv.getContext('2d'),bg=document.createElement('canvas'),overlay=find('.overlay');
  const rand=Math.random,clamp=(n,a,b)=>Math.max(a,Math.min(n,b)),scores=[0,0],shots=[[],[]];
@@ -2148,8 +2212,7 @@ function startShootout(team){
   if(win&&!done){
    done=true;
    const delta=win>0?5:-10;
-   write(wallet(),credits()+delta);
-   if($('profilePoints'))$('profilePoints').textContent=credits();
+   syncProfile({action:'finish',game,shots});
    finalText=[win>0?'Победа':'Поражение',scores.join(' : ')+' · '+(delta>0?'+5':'-10')+' очков'];
   }
  }
@@ -2157,7 +2220,7 @@ function startShootout(team){
  function modal(end){
   paused=true;cancelAnimationFrame(raf);drag=null;if(phase==='aim')aim=null;
   overlay.hidden=false;
-  overlay.innerHTML='<section><h2>'+(end?finalText[0]:'Пауза')+'</h2>'+(end?finalText[1]+'<p>Баланс · '+credits()+'</p>':'При выходе серия прервётся')+'<button data-g="'+(end?'again':'resume')+'">'+(end?'Ещё серия':'Продолжить')+'</button><button data-g="exit">В профиль</button></section>';
+  overlay.innerHTML='<section><h2>'+(end?finalText[0]:'Пауза')+'</h2>'+(end?finalText[1]+'<button data-g="retry" data-balance>'+(syncError?'Результат не сохранён · Повторить':syncing?'Сохраняем результат…':'Баланс · '+credits())+'</button>':'При выходе серия прервётся')+'<button data-g="'+(end?'again':'resume')+'">'+(end?'Ещё серия':'Продолжить')+'</button><button data-g="exit">В профиль</button></section>';
  }
  function frame(now){
   if(paused)return;
@@ -2281,15 +2344,20 @@ function startShootout(team){
 }
 
 function profile(){
-  const u=tg?.initDataUnsafe?.user;
+  const u=account?.user;
+  if(!u)return `<h1>Профиль</h1><div class="panel points">
+    ${!tg?.initData?'Откройте приложение через Telegram для входа в профиль.':!tg.Serverless?.call?'Обновите Telegram для входа.':syncing?'Загружаем профиль…':'Профиль временно недоступен.'}
+    <button class="action" data-do="sync">Повторить</button></div>`;
   const name=[u?.first_name,u?.last_name].filter(Boolean).join(' ')||'Гость';
   const initials=name.split(/\s+/).slice(0,2).map(s=>s[0]).join('');
   const photo=u?.photo_url?.startsWith('https://')?`<img alt="" src="${esc(u.photo_url)}">`:'';
   return `<h1 class="enter">Профиль</h1>
     <div class="panel row person"><div class="avatar"><span>${esc(initials)}</span>${photo}</div>
-    <div><b>${esc(name)}</b><br><small>${u?.username?'@'+esc(u.username):u?'Telegram':'Локальный профиль'}</small></div></div>
+    <div><b>${esc(name)}</b><br><small>${u?.username?'@'+esc(u.username):'Telegram'} · ID ${u.id}</small></div></div>
+    <button class="action" data-do="sync">${syncLabel()}</button>
     <div class="panel row points"><span>Общий баланс</span><strong id="profilePoints">${credits()}</strong><small>очк.</small></div>
     <button class="playcard" data-do="play"><span>Игры ${icon('next')}</span><b>Серия пенальти</b><small>Победа +5 · Поражение -10</small></button>
+    ${progressPanel()}
     <h3 class="eyebrow">Настройки</h3><div class="panel compact">
     <button class="option row" data-do="theme">${icon(state.theme==='dark'?'moon':'sun')}<span class="name">Тема</span><small>${state.theme==='dark'?'Тёмная':'Светлая'}</small>${icon('next')}</button>
     <div class="option row">${icon('calendar')}<span class="name">Часовой пояс</span><small>${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</small></div></div>
@@ -2621,7 +2689,6 @@ function syncSaved(){
   const current=new Map(weekly.map(e=>[e.kind+e.rawId,e]));
   if(!state.saved.some(e=>current.has(e.kind+e.rawId)))return;
   state.saved=state.saved.map(e=>current.get(e.kind+e.rawId)||e);
-  write('saved-matches',JSON.stringify(state.saved));
 }
 let seasonDay='',weekly=[],ready=false;
 const calendars=new Map();
@@ -2803,7 +2870,7 @@ function back(){
 function toggleMatch(e){
   const on=isSaved(e);
   state.saved=on?state.saved.filter(s=>!same(s,e)):[e,...state.saved];
-  write('saved-matches',JSON.stringify(state.saved));
+  syncProfile({action:'favorite',category:'match',enabled:!on,item:{id:e.id,kind:e.kind,rawId:e.rawId,league:e.league,country:e.country,date:e.date,home:e.home,away:e.away}});
   if(!state.match&&state.tab===2)render(true);
   else document.querySelectorAll('.star').forEach(el=>{if(el.dataset.v===e.id)el.outerHTML=star(e)});
   notify(on?'Матч удалён из избранного':'Матч в избранном');
@@ -2812,7 +2879,7 @@ function toggleTeam(name){
   const team=[...listTeams(),state.match?.home,state.match?.away].find(t=>t?.name===name);
   if(!team)return;
   state.teams=followed(team)?state.teams.filter(t=>t.name!==name):[team,...state.teams];
-  write('teams',JSON.stringify(state.teams));
+  syncProfile({action:'favorite',category:'team',enabled:followed(team),item:team});
   if(state.tab===2&&!state.match)render(true);
   document.querySelectorAll('[data-do=team]').forEach(b=>{if(b.dataset.v===name)b.setAttribute('aria-pressed',followed(team))});
 }
@@ -2890,7 +2957,12 @@ document.addEventListener('click',ev=>{
   if(act==='close'){dismissSheet();return}
   const oldTab=state.tab;
   if(sheet.open&&['date','close','today','apply','reset','quickSave'].includes(act))sheet.close();
+  if(!account&&['save','quickSave','team','clearAll','play','theme'].includes(act)){
+    notify(tg?.initData?'Дождитесь загрузки профиля или повторите вход':'Откройте приложение в Telegram');return;
+  }
   switch(act){
+    case 'sync':if(tg?.Serverless?.call&&tg.initData)syncProfile();else location.reload();break;
+    case 'history':showHistory(+v);break;
     case 'play':chooseClub();break;
     case 'open': openMatch(findEvent(b.closest('article').dataset.id));break;
     case 'back':back();break;
@@ -2900,7 +2972,7 @@ document.addEventListener('click',ev=>{
       showSheet('Очистить список матчей?', '<p class="sub">Избранные команды останутся.</p><button class="primary" data-do="clearAll">Очистить</button><button class="text" data-do="close">Отмена</button>');
       break;
     case 'clearAll':
-      sheet.close();state.saved=[];write('saved-matches','[]');render();break;
+      sheet.close();state.saved=[];syncProfile({action:'clear'});render();break;
     case 'jump':{
       const e=state.match;
       state.match=state.activeForecast=null;
@@ -2943,7 +3015,7 @@ document.addEventListener('click',ev=>{
       state.tab=2;state.fav=+v;render(true);scrollTo(0,0);break;
     case 'theme':
       state.theme=state.theme==='dark'?'light':'dark';
-      write('appearance-v2',state.theme);
+      syncProfile({action:'theme',theme:state.theme});
       document.documentElement.dataset.theme=state.theme;
       const dark=state.theme==='dark',bg=dark?'#11121a':'#f6f5ef';
       document.querySelector('meta[name=theme-color]').content=bg;
@@ -2963,6 +3035,11 @@ document.addEventListener('click',ev=>{
       state.filter=defaults();draft=defaults();render(true);scrollTo(0,0);
       notify('Фильтры сброшены');break;
   }
+  if(account&&['sort','sport','live','apply','reset','jump'].includes(act)){
+    const {query,...filters}=state.filter;
+    syncProfile({action:'filters',filters});
+  }
+  if(act==='tab'&&+v>=2)syncProfile();
   afterAction(act,v,oldTab);
 });
 
@@ -3022,6 +3099,7 @@ function attachTelegram(){
   tg.ready();tg.expand();
   try{tg.BackButton.onClick(back);tg.disableVerticalSwipes?.()}catch{}
   const inset=()=>document.documentElement.style.setProperty('--tg-top',tg.isFullscreen?(tg.contentSafeAreaInset?.top||0)+'px':'0px');
+  syncProfile();
   inset();tg.onEvent('contentSafeAreaChanged',inset);
   render(true);
 }
