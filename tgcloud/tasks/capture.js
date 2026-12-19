@@ -1,0 +1,101 @@
+import {cache,db,fetch,tasks} from 'sdk';
+import {fromSummary} from '../lib/match.js';
+import {publish} from '../lib/records.js';
+import {outcome,legacyPick} from '../lib/results.js';
+
+const root='https://site.api.espn.com/apis/site/v2/sports/';
+const paths={football:'soccer/all',hockey:'hockey/nhl'};
+const chunk=6;
+function compact(event){
+  const c=event.competitions[0];
+  const competitors=c.competitors.map(t=>({homeAway:t.homeAway,id:t.team?.id||t.id,score:t.score,
+    record:t.records?.[0],form:t.form,linescores:t.linescores,
+    statistics:t.statistics?.filter(s=>['yellowCards','shotsOnTarget','wonCorners'].includes(s.name))}));
+  const odds=(Array.isArray(c.odds)?c.odds:[]).filter(Boolean).slice(0,2).map(o=>{
+    const row={provider:{name:o.provider?.name},suspended:o.suspended,isLive:o.isLive,regulationOnly:o.regulationOnly};
+    for(const market of ['pointSpread','moneyline','total']){
+      row[market]={};
+      for(const k of ['home','away','draw','over','under']){
+        const field=o[market]?.[k],v=field?.current||field?.close;
+        if(v)row[market][k]={current:{odds:v.odds,line:v.line,suspended:v.suspended}};
+      }
+    }
+    return row;
+  });
+  return {id:event.id,league:{id:event.uid?.match(/~l:(\d+)/)?.[1]},
+    competitions:[{id:c.id,date:c.date||event.date,status:c.status||event.status,competitors,odds}]};
+}
+
+async function collect(kind,day){
+  const response=await fetch(root+paths[kind]+'/scoreboard?limit=500&dates='+day);
+  if(!response.ok)throw Error('Scoreboard '+response.status);
+  const {events}=await response.json();
+  const now=Date.now();
+  const rows=await db.all('SELECT key,kick,verdict FROM archive WHERE kick BETWEEN :start AND :end',
+    {':start':now-4*86400000,':end':now+4*86400000});
+  const index=new Map(rows.map(r=>[r.key,r]));
+  // Import actual legacy purchases only. Do not generate picks from past scores.
+  const legacy=await db.all('SELECT key,payload,updated FROM unlocks WHERE updated>=:cutoff AND updated<:now ORDER BY updated ASC LIMIT 500',
+    {':cutoff':now-9*86400000,':now':now});
+  const candidates=new Set((events||[]).map(e=>kind+':'+e.id));
+  for(const item of legacy){
+    const key=item.key.slice(item.key.indexOf(':')+1);
+    if(!candidates.has(key)||index.has(key))continue;
+    const saved=JSON.parse(item.payload);
+    if(saved.picks[0]?.family||saved.live||saved.kick<=item.updated||saved.picks.length!==2)continue;
+    saved.picks=saved.picks.map(legacyPick);
+    if(saved.picks.includes(null))continue;
+    await db.run('INSERT INTO archive(key,kick,made,report) VALUES(:key,:kick,:made,:report) ON CONFLICT(key) DO NOTHING',
+      {':key':key,':kick':saved.kick,':made':item.updated,':report':JSON.stringify(saved)});
+    index.set(key,{kick:saved.kick,verdict:null});
+  }
+  const games=(events||[]).filter(event=>{
+    const c=event.competitions?.[0],status=c?.status||event.status;
+    if(!c?.competitors?.length||!status)return false;
+    const row=index.get(kind+':'+event.id);
+    if(status.type?.completed)return row&&row.verdict==null;
+    const kick=Date.parse(c.date||event.date);
+    return status.type?.state==='pre'&&kick>now&&kick!==row?.kick;
+  }).map(compact);
+  if(!games.length)return;
+  const prefix=kind+':'+day+':'+now+':';
+  for(let i=0;i<games.length;i+=chunk)
+    await cache.set(prefix+i,games.slice(i,i+chunk),{ttl:1800});
+  await tasks.enqueue('capture',{kind,prefix,offset:0,size:games.length});
+}
+
+async function processGame(kind,header){
+  const c=header.competitions[0],key=kind+':'+header.id;
+  if(!c.status.type.completed){
+    await publish(key,fromSummary({header},kind,header.id,Date.now()));
+    return;
+  }
+  const row=await db.get('SELECT report,kick FROM archive WHERE key=:key AND made<kick AND verdict IS NULL',{':key':key});
+  if(!row||row.kick!==Date.parse(c.date))return;
+  const report=JSON.parse(row.report);
+  let verdict=outcome(report,kind,c);
+  if(verdict===null&&kind==='football'&&report.picks.some(p=>['corners','yellow','sot'].includes(p.family))){
+    const reply=await fetch(root+paths[kind]+'/summary?event='+header.id);
+    if(reply.ok){
+      const summary=await reply.json();
+      if(String(summary.header?.id)===header.id)verdict=outcome(report,kind,c,summary.boxscore?.teams);
+    }
+  }
+  if(verdict!==null)await db.run('UPDATE archive SET verdict=:verdict WHERE key=:key AND kick=:kick AND verdict IS NULL',
+    {':key':key,':kick':row.kick,':verdict':verdict});
+}
+
+export default async function(input){
+  if(!input?.kind){
+    const now=Date.now(),offset=[0,-1,1,0,-1,-2][Math.floor(now/600000)%6];
+    const day=new Date(now+offset*86400000).toISOString().slice(0,10).replace(/-/g,'');
+    for(const kind of Object.keys(paths))await tasks.enqueue('capture',{kind,day});
+    return;
+  }
+  const {kind,day,prefix,offset,size}=input;
+  if(!prefix)return collect(kind,day);
+  if(offset+chunk<size)await tasks.enqueue('capture',{kind,prefix,offset:offset+chunk,size});
+  for(const header of await cache.get(prefix+offset)||[]){
+    try{await processGame(kind,header)}catch(err){console.warn('Retry on next scoreboard',header.id,String(err))}
+  }
+}

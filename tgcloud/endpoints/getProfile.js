@@ -1,4 +1,5 @@
 import { db, EndpointError } from 'sdk';
+import { publish } from '../lib/records.js';
 import { makeForecast } from '../lib/match.js';
 
 function check(ok) {
@@ -66,46 +67,87 @@ const openingCredit=100, unlockCost=50;
 const balanceSQL=`(${openingCredit}
   + COALESCE((SELECT points FROM rewards WHERE owner=:id),0)
   + COALESCE((SELECT sum(delta) FROM games WHERE owner=:id AND finished IS NOT NULL),0)
+  + COALESCE((SELECT sum(delta) FROM operations WHERE owner=:id),0)
   - COALESCE((SELECT sum(cost) FROM unlocks WHERE owner=:id),0))`;
 
 async function forecast(input,user,owner,now){
   const {kind,rawId,buy=false}=input;
   check(['football','hockey'].includes(kind)&&typeof rawId==='string'&&/^[1-9]\d{0,19}$/.test(rawId));
   check(typeof buy==='boolean');
-  const params={...owner,':key':user.id+':'+kind+':'+rawId};
-  const get=()=>db.get(`SELECT ${balanceSQL} AS balance,u.payload,u.updated
+  const event=kind+':'+rawId;
+  const params={...owner,':key':user.id+':'+event};
+  const get=()=>db.get(`SELECT ${balanceSQL} AS balance,u.payload
     FROM accounts a LEFT JOIN unlocks u ON u.owner=a.owner AND u.key=:key WHERE a.owner=:id`,params);
   let row=await get();
   check(row);
   const result=(status,report,paid=0)=>({authenticated:true,user,status,kind,rawId,
     balance:row.balance,cost:unlockCost,paid,report});
-  if(!row.payload&&!buy)return result('locked');
-  if(!row.payload&&row.balance<unlockCost)return result('insufficient');
+  if(input.live)return result('unavailable');
+  const archive=await db.get('SELECT report,verdict,kick FROM archive WHERE key=:key AND made<kick',{':key':event});
+  if(archive&&archive.verdict!=null&&archive.kick<=now)
+    return result('settled',JSON.parse(archive.report));
   const saved=row.payload?JSON.parse(row.payload):null;
-  if(saved&&(input.live===undefined||input.live===saved.live)&&now-row.updated<(saved.live?20000:300000)&&(saved.live||now<saved.kick))
-    return result('open',saved);
+  if(input.completed||saved?.live)return result('unavailable');
+  const covers=`EXISTS(SELECT 1 FROM operations WHERE owner=:id AND delta=-200 AND begins<=:kick AND ends>:kick)`;
+  const hasDay=async kick=>Number.isFinite(kick)&&(await db.get('SELECT '+covers+' AS ok',{...owner,':kick':kick})).ok;
+  if(!saved&&!buy&&!await hasDay(archive?.kick||Date.parse(input.date)))return result('locked');
+  const kick=archive?.kick||saved?.kick;
+  if(kick&&kick<=now)return result('unavailable');
+  if(saved&&saved.kick>now&&saved.picks.every(p=>p.reason))return result('open',saved);
+  if(!saved&&row.balance<unlockCost&&!await hasDay(kick||Date.parse(input.date)))return result('insufficient');
 
-  // Fetch before committing. An unavailable game must never consume currency.
-  const report=await makeForecast(kind,rawId,input.date);
-  if(!report||typeof input.live==='boolean'&&input.live!==report.live){
-    if(saved&&!saved.live&&now<saved.kick&&input.live!==true)return result('open',saved);
-    return result('unavailable');
+  let report=archive?JSON.parse(archive.report):null;
+  if(!report){
+    const pre=await makeForecast(kind,rawId,input.date);
+    if(pre&&!pre.live&&pre.kick>Date.now())report=await publish(event,pre);
   }
-  if(saved){
-    await db.run(`UPDATE unlocks SET updated=:now,payload=:payload
-      WHERE owner=:id AND key=:key AND updated<:now`,
-      {...params,':now':now,':payload':JSON.stringify(report)});
-    return result('open',report);
+  if(!report||report.live||report.kick<=Date.now())return result('unavailable');
+  if(saved||await hasDay(report.kick))return result('open',report);
+  if(!buy)return result('locked');
+  let favorite=null;
+  if(input.item){
+    favorite=fixture(input.item);
+    check(favorite.kind===kind&&favorite.rawId===rawId);
+    favorite.date=new Date(report.kick).toISOString();
   }
-  // Atomic across retries, simultaneous purchases and devices. The unique row
-  // is the debit, so there is no separate balance update that could be lost.
+  // Price and entitlement are checked together even when another device buys a day.
   const change=await db.run(`INSERT INTO unlocks(key,owner,cost,purchased,updated,payload)
-    SELECT :key,:id,:price,:now,:now,:payload WHERE ${balanceSQL}>=:price
+    SELECT :key,:id,:price,:now,:now,:payload WHERE ${balanceSQL}>=:price AND NOT ${covers}
     ON CONFLICT(key) DO NOTHING`,
-    {...params,':price':unlockCost,':now':now,':payload':JSON.stringify(report)});
+    {...params,':price':unlockCost,':now':now,':kick':report.kick,':payload':JSON.stringify(report)});
+  if(change.rowsAffected===1&&favorite){
+    await db.run("INSERT INTO favorites(key,owner,category,payload,added) VALUES(:key,:id,'match',:data,:now) ON CONFLICT(key) DO NOTHING",
+      {...owner,':key':user.id+':match:'+event,':data':JSON.stringify(favorite),':now':now});
+  }
   row=await get();
-  return row.payload?result('open',JSON.parse(row.payload),change.rowsAffected===1?unlockCost:0)
-    :result('insufficient');
+  if(!row.payload)return await hasDay(report.kick)?result('open',report):result('insufficient');
+  return result('open',JSON.parse(row.payload),change.rowsAffected===1?unlockCost:0);
+}
+
+async function operation(input,user,owner,now){
+  let key,delta,begins=0,ends=0;
+  if(input.action==='demo'){
+    check([50,100,200,500,1000].includes(input.amount));
+    check(typeof input.request==='string'&&/^[0-9a-f-]{36}$/.test(input.request));
+    key=user.id+':demo:'+input.request;
+    delta=input.amount;
+  }else{
+    const {day,start,end}=input;
+    check(typeof day==='string'&&/^\d{8}$/.test(day)&&Number.isSafeInteger(start)&&Number.isSafeInteger(end));
+    const utc=Date.UTC(+day.slice(0,4),+day.slice(4,6)-1,+day.slice(6));
+    check(new Date(utc).toISOString().slice(0,10).replace(/-/g,'')===day);
+    check(start%900000===0&&Math.abs(start-utc)<=14*3600000&&[23,24,25].includes((end-start)/3600000));
+    check(end>now&&start<now+7*86400000);
+    key=user.id+':day:'+day;
+    begins=start;ends=end;delta=-200;
+  }
+  const args={...owner,':key':key,':delta':delta,':start':begins,':end':ends,':now':now};
+  const changed=await db.run(`INSERT INTO operations(key,owner,delta,begins,ends,added)
+    SELECT :key,:id,:delta,:start,:end,:now WHERE EXISTS(SELECT 1 FROM accounts WHERE owner=:id)
+    AND (:delta>0 OR ${balanceSQL}>=-:delta) ON CONFLICT(key) DO NOTHING`,args);
+  const exists=await db.get('SELECT delta FROM operations WHERE owner=:id AND key=:key',{...owner,':key':key});
+  const wallet=await db.get('SELECT '+balanceSQL+' AS balance',owner);
+  return {authenticated:true,user,status:exists?'ok':'insufficient',balance:wallet.balance,change:changed.rowsAffected===1?delta:0};
 }
 
 export default async function (input, ctx) {
@@ -116,6 +158,12 @@ export default async function (input, ctx) {
   const owner = { ':id': u.id };
   const { action = 'load' } = input || {};
   const now = Date.now();
+  if (action==='demo'||action==='day')return operation(input,user,owner,now);
+  if (action==='results'){
+    const rows=await db.all('SELECT key,kick,verdict FROM archive WHERE verdict IS NOT NULL AND kick BETWEEN :from AND :now',
+      {':from':now-3*86400000,':now':now});
+    return {authenticated:true,user,results:rows};
+  }
   if (action === 'forecast') return forecast(input,user,owner,now);
   if (action === 'load') {
     await db.run("INSERT INTO accounts(owner,identity,theme,preferences) VALUES(:id,:info,'dark','{}') ON CONFLICT(owner) DO UPDATE SET identity=excluded.identity WHERE identity<>excluded.identity",
@@ -130,12 +178,19 @@ export default async function (input, ctx) {
     await db.run('UPDATE accounts SET preferences=:p WHERE owner=:id', {...owner, ':p':JSON.stringify(prefs)});
   } else if (action === 'clear') {
     await db.run("DELETE FROM favorites WHERE owner=:id AND category='match'", owner);
+    await db.run("INSERT OR REPLACE INTO favorites(key,owner,category,payload,added) VALUES(:key,:id,'hidden','*',:now)",
+      {...owner,':key':u.id+':hide:*',':now':now});
   } else if (action === 'favorite') {
     const {category, enabled, item} = input;
     check(['team','match'].includes(category) && typeof enabled === 'boolean');
     const data = category === 'team' ? team(item) : fixture(item);
     const key = u.id + ':' + category + ':' + (category === 'team' ? data.name : data.kind + ':' + data.rawId);
     const params = {...owner, ':key':key};
+    if(category==='match'&&!enabled){
+      const event=data.kind+':'+data.rawId;
+      await db.run("INSERT OR REPLACE INTO favorites(key,owner,category,payload,added) VALUES(:key,:id,'hidden',:event,:now)",
+        {...owner,':key':u.id+':hide:'+event,':event':event,':now':now});
+    }
     if (enabled) {
       await db.run('INSERT INTO favorites(key,owner,category,payload,added) VALUES(:key,:id,:cat,:data,:now) ON CONFLICT(key) DO NOTHING',
         {...params, ':cat':category, ':data':JSON.stringify(data), ':now':now});
@@ -160,7 +215,7 @@ export default async function (input, ctx) {
     {...owner, ':offset':offset});
   if (action === 'history') return {authenticated:true,user,history};
   const account = await db.get('SELECT theme,preferences FROM accounts WHERE owner=:id', owner);
-  const rows = await db.all('SELECT category,payload FROM favorites WHERE owner=:id ORDER BY added DESC', owner);
+  const rows = await db.all('SELECT category,payload,added FROM favorites WHERE owner=:id ORDER BY added DESC', owner);
   const items = category => rows.filter(r => r.category === category).map(r => JSON.parse(r.payload));
   const reward = action === 'load'
     ? await dailyReward(owner, now)
@@ -168,7 +223,12 @@ export default async function (input, ctx) {
   const stats = await db.get(`SELECT count(*) AS played,${balanceSQL} AS balance,
     coalesce(sum(delta>0),0) AS wins,coalesce(sum(scored),0) AS goals
     FROM games WHERE owner=:id AND finished IS NOT NULL`, owner);
-  return {color:reward?.color, awarded:reward?.awarded || 0,
+  const passes=await db.all('SELECT begins,ends,added FROM operations WHERE owner=:id AND delta=-200 AND ends>:since',
+    {...owner,':since':now-3*86400000});
+  const orders=await db.all('SELECT key,purchased FROM unlocks WHERE owner=:id ORDER BY purchased DESC',owner);
+  const owned=Object.fromEntries(orders.map(r=>[r.key.slice(String(u.id).length+1),r.purchased]));
+  const hidden=Object.fromEntries(rows.filter(r=>r.category==='hidden').map(r=>[r.payload,r.added]));
+  return {passes,owned,hidden,color:reward?.color, awarded:reward?.awarded || 0,
     authenticated:true, user, id:user.id, firstName:user.first_name, username:user.username,
     languageCode:user.language_code, theme:account.theme, filters:JSON.parse(account.preferences),
     saved:items('match'), teams:items('team'),

@@ -44,3 +44,21 @@ export const unlocks = table('unlocks', {
   updated: integer('updated').notNull(),
   payload: text('payload').notNull()
 }, t => ({ byOwner: index('unlocks_owner').on(t.owner) }));
+
+// Both purchases and demo credits are immutable, idempotent wallet entries.
+export const operations = table('operations', {
+  key: text('key').primaryKey(),
+  owner: integer('owner').notNull(),
+  delta: integer('delta').notNull(),
+  begins: integer('begins').notNull(),
+  ends: integer('ends').notNull(),
+  added: integer('added').notNull()
+}, t => ({ byOwner: index('operations_owner').on(t.owner,t.begins) }));
+
+export const archive = table('archive', {
+  key: text('key').primaryKey(),
+  kick: integer('kick').notNull(),
+  made: integer('made').notNull(),
+  report: text('report').notNull(),
+  verdict: integer('verdict')
+}, t => ({ byDate: index('archive_date').on(t.kick) }));

@@ -69,7 +69,7 @@ function statMarkets(e,statData){
       const over=1/(1+Math.exp(-(base+h+a)));
       const probability=Math.max(over,1-over);
       if(probability>=.56&&Math.round(100/probability)>150)
-        out.push({family,name,line,over:over>.5,probability});
+        out.push({family,name,line,over:over>.5,probability,baseline:1/(1+Math.exp(-(over>.5?base:-base)))});
     });
   }
   return out;
@@ -170,7 +170,7 @@ function predictions(e,leagueData,statData){
     // Probability dominates. The capped price bonus avoids chasing long shots.
     const score=probability+(price ? .01+.05*Math.log(Math.min(dec,3)/1.5) : 0);
     const direction=key.endsWith('over')?1:key.endsWith('under')?-1:0;
-    options.push({family,label,test,gridChance,probability,dec,estimated:!price,score,direction});
+    options.push({family,key,line,label,test,gridChance,probability,dec,estimated:!price,score,direction});
   }
   add('result','home',null,'Победа · '+e.home.name,(h,g)=>h>g);
   add('result','away',null,'Победа · '+e.away.name,(h,g)=>h<g);
@@ -215,7 +215,8 @@ function predictions(e,leagueData,statData){
     add('btts','yes',null,'Обе забьют · да',(h,g)=>h>0&&g>0,calibrated?.btts?.yes);
     add('btts','no',null,'Обе забьют · нет',(h,g)=>!h||!g,calibrated?.btts?.no);
   }
-  for(const {family,name,line,over,probability} of statMarkets(e,statData)){
+  const statistics=statMarkets(e,statData);
+  for(const {family,name,line,over,probability} of statistics){
     add(family,family+(over?'_over':'_under'),line,
       name+(over?' · больше ':' · меньше ')+lineText(line),null,probability);
   }
@@ -240,7 +241,29 @@ function predictions(e,leagueData,statData){
     pairs.push({items,rank});
   }
   const best=pairs.sort((a,b)=>b.rank-a.rank)[0];
-  return best?best.items.sort((a,b)=>b.probability-a.probability):[];
+  if(!best)return [];
+  const goals=side=>grid.reduce((sum,c)=>sum+c[side]*c.p,0);
+  const decimal=n=>n.toFixed(2).replace('.',',');
+  const percent=p=>Math.round(p*100)+'%';
+  function explain(p){
+    const stat=statistics.find(s=>s.family===p.family&&s.line===p.line);
+    if(stat){
+      const limit=stat.over?'как минимум '+Math.ceil(stat.line):'не более '+Math.floor(stat.line);
+      const event={yellow:'Жёлтые карточки',corners:'Угловые',sot:'Удары в створ'}[p.family];
+      return event+' за матч — '+limit+'. Базовая оценка в лиге — '+percent(stat.baseline)+', с учётом домашних и выездных матчей этих команд — '+percent(p.probability)+'.';
+    }
+    const chanceText=' Вероятность по модели — '+percent(p.probability)+'.';
+    if(p.family==='result'){
+      const h=chance((i,j)=>i>j),a=chance((i,j)=>j>i);
+      if(p.key==='1X'||p.key==='X2')return 'Победа команды — '+percent(p.key==='1X'?h:a)+', ничья — '+percent(1-h-a)+'. Оба исхода подходят для этого варианта.';
+      return 'По расчёту хозяева забьют в среднем '+decimal(goals('h'))+', гости — '+decimal(goals('g'))+'.'+chanceText;
+    }
+    if(p.family==='btts')return 'Шанс забить хотя бы раз у хозяев — '+percent(chance(h=>h>0))+', у гостей — '+percent(chance((h,g)=>g>0))+'.'+chanceText;
+    const mean=p.family==='total'?goals('h')+goals('g'):goals(p.family==='home'?'h':'g');
+    const who=p.family==='total'?'на матч':p.family==='home'?'для хозяев':'для гостей';
+    return 'Средний тотал '+who+' по модели — '+decimal(mean)+'. Для прохода нужно '+(p.direction>0?'не меньше '+Math.ceil(p.line):'не больше '+Math.floor(p.line))+'.'+chanceText;
+  }
+  return best.items.sort((a,b)=>b.probability-a.probability).map(p=>({...p,reason:explain(p)}));
 }
 
 export {predictions,prices,statMarkets,leagueMarkets,recordRate,recentRates};

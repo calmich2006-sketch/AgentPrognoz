@@ -10,5 +10,11 @@
         }
       }
     ]
+  },
+  "schedules": {
+    "match-archive": {
+      "task": "capture",
+      "cron": "*/10 * * * *"
+    }
   }
 }

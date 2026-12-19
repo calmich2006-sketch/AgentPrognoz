@@ -18,9 +18,11 @@ for (const [,name,body] of schema.matchAll(/table\('(\w+)', \{([^}]+)\}/g)) {
 const source = readFileSync('tgcloud/endpoints/getProfile.js','utf8');
 const epoch=Date.parse('2026-12-19T12:00:00Z');
 const clock = {now:()=>epoch};
-const makeForecast=async (kind,id)=>id==='999'?null:{picks:[{label:'A',dec:1.75},{label:'B',dec:1.83}],live:false,kick:epoch+86400000};
-const endpoint = new Function('db','EndpointError','makeForecast','Date',source.replace(/^import .*;/gm,'').replace('export default','return'))(db,Error,makeForecast,
-  class extends Date {static now(){return clock.now()}});
+const makeForecast=async (kind,id)=>id==='999'?null:{picks:[{label:'A',reason:'a',dec:1.75},{label:'B',reason:'b',dec:1.83}],live:false,kick:epoch+86400000};
+const records=readFileSync('tgcloud/lib/records.js','utf8').replace(/^import .*;/gm,'').replace('export ','');
+const TestDate=class extends Date {static now(){return clock.now()}};
+const publish=new Function('db','Date',records+';return publish')(db,TestDate);
+const endpoint = new Function('db','EndpointError','makeForecast','publish','Date',source.replace(/^import .*;/gm,'').replace('export default','return'))(db,Error,makeForecast,publish,TestDate);
 const call = (id,input={})=>endpoint(input,{initData:{user:{id,first_name:'Test'}}});
 const a=7000000000001,b=7000000000002;
 
@@ -124,6 +126,45 @@ test('one purchase per owner and event, including concurrent taps and retries',a
   assert.equal((await endpoint({...args,buy:true},{})).authenticated,false);
   clock.now=()=>epoch+86400000;
   assert.equal((await call(u)).stats.balance,20);
-  assert.equal((await call(u,args)).status,'open');
+  assert.equal((await call(u,args)).status,'unavailable');
   clock.now=()=>epoch;
+});
+test('demo credits, day passes, automatic favorites and live cutoff',async()=>{
+  const uid=10004;
+  const demo={action:'demo',request:randomUUID(),amount:200};
+  const day={action:'day',day:'20261220',start:Date.parse('2026-12-19T21:00Z'),end:Date.parse('2026-12-20T21:00Z')};
+  const pick={action:'forecast',kind:'football',rawId:'8199',date:'2026-12-20T12:00Z'};
+  await call(uid);
+  assert.equal((await call(uid,day)).status,'insufficient');
+  await assert.rejects(call(uid,{...demo,amount:1500}));
+  const credits=await Promise.all([call(uid,demo),call(uid,demo)]);
+  assert.equal(credits.reduce((s,r)=>s+r.change,0),200);
+  const receipts=await Promise.all([call(uid,day),call(uid,day)]);
+  assert.equal(receipts.reduce((s,r)=>s+r.change,0),-200);
+  assert.equal((await call(uid)).passes.length,1);
+  const report=await call(uid,pick);
+  assert.equal(report.status,'open');
+  assert.equal((await call(uid,{...pick,buy:true})).paid,0);
+  assert.equal((await call(uid,{...pick,live:true})).report,undefined);
+  assert.equal((await call(uid)).stats.balance,110);
+  assert.equal((await call(918,pick)).status,'locked');
+  const single={...pick,buy:true,rawId:'8197'};
+  await call(918,single);
+  assert.ok((await call(918)).owned['football:8197']);
+  clock.now=()=>epoch+86400000;
+  assert.equal((await call(uid,pick)).status,'unavailable');
+  clock.now=()=>epoch;
+});
+
+test('buying a match creates a persistent favorite, removing it retains access',async()=>{
+ const id=2110;
+ await call(id);
+ const item={id:'soccer/all:4120',kind:'football',rawId:'4120',date:'2026-12-20T12:00Z',league:'League',home:{name:'A'},away:{name:'B'}};
+ const req={action:'forecast',kind:item.kind,rawId:item.rawId,item,buy:true};
+ assert.equal((await call(id,req)).paid,50);
+ assert.equal((await call(id)).saved[0].rawId,item.rawId);
+ await call(id,{action:'favorite',category:'match',enabled:false,item});
+ assert.equal((await call(id)).saved.length,0);
+ assert.equal((await call(id,req)).paid,0);
+ assert.equal((await call(id)).saved.length,0);
 });

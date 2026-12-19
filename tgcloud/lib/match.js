@@ -6,27 +6,25 @@ import { epl, stats } from './snapshots.js';
 // fixture, score and markets, and never accepts client-supplied probabilities.
 export function fromSummary(data,kind,rawId,now){
   const header=data?.header,c=header?.competitions?.[0],status=c?.status,type=status?.type;
-  if(String(header?.id)!==rawId||String(c?.id)!==rawId||!['pre','in'].includes(type?.state)||
+  if(String(header?.id)!==rawId||String(c?.id)!==rawId||type?.state!=='pre'||
      type.completed||/CANCEL|POSTPON|ABANDON|SUSPEND|DELAY/i.test(type.name))return null;
-  const live=type.state==='in',kick=Date.parse(c.date);
-  if(!Number.isFinite(kick)||kick>now+8*86400000||(!live&&kick<=now)||kick<now-12*3600000)return null;
+  const kick=Date.parse(c.date);
+  if(!Number.isFinite(kick)||kick>now+8*86400000||kick<=now)return null;
   const side=role=>{
     const t=c.competitors?.find(row=>row.homeAway===role);
     const id=t?.team?.id||t?.id;
-    if(!id||live&&!/^\d+$/.test(String(t.score)))return null;
+    if(!id)return null;
     return {id:String(id),name:'{'+role+'}',score:Number(t.score)||0,
       record:t.record?.[0]?.summary||t.records?.[0]?.summary||t.record?.summary,form:t.form};
   };
   const home=side('home'),away=side('away');
   if(!home||!away||home.id===away.id)return null;
-  const e={kind,rawId,home,away,live,date:c.date,competitionId:header.league?.id,
-    displayClock:status.displayClock||status.display_clock,detail:type.detail,period:status.period};
-  if(live&&!e.displayClock&&!/half.?time|^HT$/i.test(e.detail))return null;
+  const e={kind,rawId,home,away,date:c.date,competitionId:header.league?.id};
   e.rates=recentRates(data,e);
   const odds=[data.pickcenter,data.odds,c.odds].filter(Array.isArray).flat().slice(0,20);
   e.prices=prices({odds},e);
-  const picks=predictions(e,epl,stats).map(({label,dec,estimated})=>({label,dec,estimated}));
-  return picks.length===2?{picks,live,kick,home:home.id,away:away.id}:null;
+  const picks=predictions(e,epl,stats).map(({label,dec,estimated,reason,key,line,family,direction})=>({label,dec,estimated,reason,key,line,family,direction}));
+  return picks.length===2?{picks,live:false,kick,home:home.id,away:away.id}:null;
 }
 
 export async function makeForecast(kind,rawId,date){
