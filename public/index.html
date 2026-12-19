@@ -520,9 +520,11 @@ body,.match,.tools{color:var(--fg)}.brand svg{margin-right:5px}.lights i{margin-
 .color-id i{width:14px;height:14px;border-radius:50%;background:var(--identity);border:1px solid var(--quiet)}
 .color-id code{font:600 13px ui-monospace,monospace;color:var(--fg);letter-spacing:.04em}
 #dailyGift{position:fixed;inset:auto 0 calc(110px + var(--safe));margin:auto;width:min(90vw,360px);z-index:24;pointer-events:none}
-.giftCard{position:relative;display:flex;align-items:center;gap:16px;padding:18px 20px;overflow:hidden;border-radius:26px;
+.giftCard{position:relative;display:flex;align-items:center;gap:12px;padding:18px 10px 18px 20px;pointer-events:auto;overflow:hidden;border-radius:26px;
  background:radial-gradient(circle at 8% 30%,#f8bb6038,transparent 45%),linear-gradient(125deg,#302b30fa,#171722fa);
  color:#fff9ed;border:1px solid #ffdfa754;box-shadow:0 12px 40px #0005,inset 0 1px 0 #fff2}
+.giftClose{display:grid;place-items:center;flex:0 0 44px;height:44px;margin-left:auto;border-radius:50%;color:#fff9ed}
+.giftClose svg{width:26px;height:26px;padding:6px;border-radius:50%;background:#ffffff1a}
 .giftCard b{display:block;font-size:17px}
 .giftCard small{color:#f8d2a4;display:block;margin-top:3px}
 .giftCoin{position:relative;display:grid;place-items:center;flex:none;width:58px;height:58px;border-radius:50%;
@@ -532,13 +534,12 @@ body,.match,.tools{color:var(--fg)}.brand svg{margin-right:5px}.lights i{margin-
 .giftCard i{position:absolute;width:9px;height:9px;background:#fff2b6;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);left:81px;top:15px}
 .giftCard i:last-child{top:auto;bottom:15px;left:12px;animation-delay:.45s}
 @media(prefers-reduced-motion:no-preference){
- .giftCard{animation:giftIn .55s var(--spring) both,giftOut .38s 3.8s ease-in forwards}
+ .giftCard{animation:giftIn .55s var(--spring) both}
  .giftCoin{animation:coinRise .88s .12s var(--spring) both}
- .giftCard i{animation:gleam 1.4s ease-in-out infinite}
- .giftCard:after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,#fff2,transparent 65%);animation:sheen 1.2s .5s both}
+ .giftCard i{animation:gleam 1.4s ease-in-out 3}
+ .giftCard:after{pointer-events:none;content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,#fff2,transparent 65%);animation:sheen 1.2s .5s both}
 }
 @keyframes giftIn{from{transform:translateY(38px) scale(.93);opacity:0}to{opacity:1;transform:none}}
-@keyframes giftOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(16px)}}
 @keyframes coinRise{from{transform:perspective(220px) rotateY(-240deg) scale(.45)}to{transform:none}}
 @keyframes gleam{50%{transform:rotate(90deg) scale(1.7);opacity:.5}}
 @keyframes sheen{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
@@ -1922,11 +1923,16 @@ function requestProfile(input){
 }
 let giftPending=false;
 function presentGift(){
- if(!giftPending||!account||$('loading')||document.hidden||arena.open||sheet.open)return;
+ if(!giftPending){
+  const shown=$('dailyGift').querySelector('strong');
+  if(shown&&account)shown.textContent=credits();
+  return;
+ }
+ if(!account||$('loading')||document.hidden||arena.open||sheet.open)return;
  giftPending=false;
  const gift=$('dailyGift'),card=document.createElement('div');
  card.className='giftCard';
- card.innerHTML='<span class="giftCoin">+10</span><div><b>Ежедневный бонус</b><small>На балансе · <strong></strong> очк.</small></div><i></i><i></i>';
+ card.innerHTML='<span class="giftCoin">+10</span><div><b>Ежедневный бонус</b><small>Валюта · <strong></strong></small></div><button type="button" class="giftClose" aria-label="Закрыть ежедневный бонус"><svg aria-hidden="true" viewBox="0 0 16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3L13 13M13 3L3 13"/></svg></button><i></i><i></i>';
  const value=card.querySelector('strong'),balance=credits();
  value.textContent=balance;
  gift.replaceChildren(card);
@@ -1935,12 +1941,12 @@ function presentGift(){
   const start=performance.now()+430;
   function tick(now){
    const progress=Math.max(0,Math.min(1,(now-start)/650));
-   value.textContent=balance-Math.round(10*(1-progress)**2);
+   value.textContent=credits()-Math.round(10*(1-progress)**2);
    if(progress<1&&card.isConnected)requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
  }
- setTimeout(()=>card.remove(),4250);
+ card.querySelector('.giftClose').addEventListener('click',()=>card.remove());
 }
 document.addEventListener('visibilitychange',presentGift);
 arena.addEventListener('close',presentGift);
@@ -1978,7 +1984,7 @@ async function syncProfile(change){
  }finally{
   syncing=false;
   const line=arena.querySelector('[data-balance]');
-  if(line)line.textContent=syncError?'Результат не сохранён · Повторить':'Баланс · '+credits();
+  if(line)line.textContent=syncError?'Результат не сохранён · Повторить':'Баланс валюты · '+credits();
   render(true);
  }
 }
@@ -2016,7 +2022,7 @@ function shirt(i){
 let shoot=null;
 function chooseClub(){
  if(!arena.open){arena.showModal();document.body.style.overflow='hidden';try{tg?.BackButton.show()}catch{}}
- arena.innerHTML='<div class="choose"><button class="exitgame" aria-label="Закрыть" data-g="exit">×</button><h2>Серия пенальти</h2><small>ВЫБЕРИТЕ СВОЙ КЛУБ</small><input class="clubSearch" aria-label="Найти клуб" placeholder="Найти клуб" type="search"><div class="clubs">'+clubs.map((c,i)=>'<button data-g="'+i+'">'+shirt(i)+c+'</button>').join('')+'</div>Победа +5 · Поражение -10<br><small>5 ударов у каждой команды</small></div>';
+ arena.innerHTML='<div class="choose"><button class="exitgame" aria-label="Закрыть" data-g="exit">×</button><h2>Серия пенальти</h2><small>ВЫБЕРИТЕ СВОЙ КЛУБ</small><input class="clubSearch" aria-label="Найти клуб" placeholder="Найти клуб" type="search"><div class="clubs">'+clubs.map((c,i)=>'<button data-g="'+i+'">'+shirt(i)+c+'</button>').join('')+'</div>Победа +5 · Поражение −10<br><small>5 ударов у каждой команды</small></div>';
  const grid=arena.querySelector('.clubs');
  const empty=document.createElement('p');empty.hidden=true;empty.textContent='Клуб не найден';grid.after(empty);
  arena.querySelector('input').oninput=e=>{
@@ -2267,14 +2273,14 @@ function startShootout(team,rival,game){
    done=true;
    const delta=win>0?5:-10;
    syncProfile({action:'finish',game,shots});
-   finalText=[win>0?'Победа':'Поражение',scores.join(' : ')+' · '+(delta>0?'+5':'-10')+' очков'];
+   finalText=[win>0?'Победа':'Поражение',scores.join(' : ')+' · Валюта '+(delta>0?'+5':'−10')];
   }
  }
  let finalText;
  function modal(end){
   paused=true;cancelAnimationFrame(raf);drag=null;if(phase==='aim')aim=null;
   overlay.hidden=false;
-  overlay.innerHTML='<section><h2>'+(end?finalText[0]:'Пауза')+'</h2>'+(end?finalText[1]+'<button data-g="retry" data-balance>'+(syncError?'Результат не сохранён · Повторить':syncing?'Сохраняем результат…':'Баланс · '+credits())+'</button>':'При выходе серия прервётся')+'<button data-g="'+(end?'again':'resume')+'">'+(end?'Ещё серия':'Продолжить')+'</button><button data-g="exit">В профиль</button></section>';
+  overlay.innerHTML='<section><h2>'+(end?finalText[0]:'Пауза')+'</h2>'+(end?finalText[1]+'<button data-g="retry" data-balance>'+(syncError?'Результат не сохранён · Повторить':syncing?'Сохраняем результат…':'Баланс валюты · '+credits())+'</button>':'При выходе серия прервётся')+'<button data-g="'+(end?'again':'resume')+'">'+(end?'Ещё серия':'Продолжить')+'</button><button data-g="exit">В профиль</button></section>';
  }
  function frame(now){
   if(paused)return;
@@ -2411,9 +2417,9 @@ function profile(){
     <div><b>${esc(name)}</b><br><small>${u?.username?'@'+esc(u.username):'Telegram'} · ID ${u.id}</small>
     ${color?`<span class="color-id"><i></i>Мой цвет <code>${color}</code></span>`:''}</div></div>
     <button class="action" data-do="sync">${syncLabel()}</button>
-    <div class="panel row points"><span>Общий баланс</span><strong id="profilePoints">${credits()}</strong><small>очк.</small></div>
+    <div class="panel row points"><span>Валюта</span><strong id="profilePoints">${credits()}</strong></div>
     <small style="display:block;margin:10px 8px">+10 за первый вход каждый день · с 00:00 МСК</small>
-    <button class="playcard" data-do="play"><span>Игры ${icon('next')}</span><b>Серия пенальти</b><small>Победа +5 · Поражение -10</small></button>
+    <button class="playcard" data-do="play"><span>Игры ${icon('next')}</span><b>Серия пенальти</b><small>Победа +5 · Поражение −10</small></button>
     ${progressPanel()}
     <h3 class="eyebrow">Настройки</h3><div class="panel compact">
     <button class="option row" data-do="theme">${icon(state.theme==='dark'?'moon':'sun')}<span class="name">Тема</span><small>${state.theme==='dark'?'Тёмная':'Светлая'}</small>${icon('next')}</button>
