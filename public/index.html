@@ -515,6 +515,33 @@ body,.match,.tools{color:var(--fg)}.brand svg{margin-right:5px}.lights i{margin-
 }
 .points small{margin-left:5px}.clubSearch::placeholder{color:#babac2}
 
+.person .avatar{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--identity),0 4px 24px color-mix(in srgb,var(--identity) 35%,transparent)}
+.color-id{display:flex;align-items:center;gap:7px;margin-top:6px;color:var(--quiet);font-size:12px}
+.color-id i{width:14px;height:14px;border-radius:50%;background:var(--identity);border:1px solid var(--quiet)}
+.color-id code{font:600 13px ui-monospace,monospace;color:var(--fg);letter-spacing:.04em}
+#dailyGift{position:fixed;inset:auto 0 calc(110px + var(--safe));margin:auto;width:min(90vw,360px);z-index:24;pointer-events:none}
+.giftCard{position:relative;display:flex;align-items:center;gap:16px;padding:18px 20px;overflow:hidden;border-radius:26px;
+ background:radial-gradient(circle at 8% 30%,#f8bb6038,transparent 45%),linear-gradient(125deg,#302b30fa,#171722fa);
+ color:#fff9ed;border:1px solid #ffdfa754;box-shadow:0 12px 40px #0005,inset 0 1px 0 #fff2}
+.giftCard b{display:block;font-size:17px}
+.giftCard small{color:#f8d2a4;display:block;margin-top:3px}
+.giftCoin{position:relative;display:grid;place-items:center;flex:none;width:58px;height:58px;border-radius:50%;
+ background:linear-gradient(140deg,#fffad7,#f9c778 47%,#c68742 75%,#ffe8ae);color:#62390f;
+ box-shadow:inset 0 0 0 2px #fff3bd,inset 0 0 0 5px #b26d394f,0 3px 0 #945727,0 3px 24px #ffb65955;
+ font-size:23px;font-weight:850;letter-spacing:-.06em;text-shadow:0 1px 0 #fff8}
+.giftCard i{position:absolute;width:9px;height:9px;background:#fff2b6;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);left:81px;top:15px}
+.giftCard i:last-child{top:auto;bottom:15px;left:12px;animation-delay:.45s}
+@media(prefers-reduced-motion:no-preference){
+ .giftCard{animation:giftIn .55s var(--spring) both,giftOut .38s 3.8s ease-in forwards}
+ .giftCoin{animation:coinRise .88s .12s var(--spring) both}
+ .giftCard i{animation:gleam 1.4s ease-in-out infinite}
+ .giftCard:after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,#fff2,transparent 65%);animation:sheen 1.2s .5s both}
+}
+@keyframes giftIn{from{transform:translateY(38px) scale(.93);opacity:0}to{opacity:1;transform:none}}
+@keyframes giftOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(16px)}}
+@keyframes coinRise{from{transform:perspective(220px) rotateY(-240deg) scale(.45)}to{transform:none}}
+@keyframes gleam{50%{transform:rotate(90deg) scale(1.7);opacity:.5}}
+@keyframes sheen{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 </style>
 </head>
 <body>
@@ -523,6 +550,7 @@ body,.match,.tools{color:var(--fg)}.brand svg{margin-right:5px}.lights i{margin-
 <main id="app"></main>
 <nav id="tabs" aria-label="Основная навигация"></nav>
 <dialog id="sheet" aria-labelledby="sheetTitle"></dialog>
+<div id="dailyGift" role="status" aria-atomic="true"></div>
 <div id="toast" role="status"></div>
 <script>
 'use strict';
@@ -1892,6 +1920,30 @@ function requestProfile(input){
   });
  });
 }
+let giftPending=false;
+function presentGift(){
+ if(!giftPending||!account||$('loading')||document.hidden||arena.open||sheet.open)return;
+ giftPending=false;
+ const gift=$('dailyGift'),card=document.createElement('div');
+ card.className='giftCard';
+ card.innerHTML='<span class="giftCoin">+10</span><div><b>Ежедневный бонус</b><small>На балансе · <strong></strong> очк.</small></div><i></i><i></i>';
+ const value=card.querySelector('strong'),balance=credits();
+ value.textContent=balance;
+ gift.replaceChildren(card);
+ if(!reduced.matches){
+  try{tg.HapticFeedback?.notificationOccurred('success')}catch{}
+  const start=performance.now()+430;
+  function tick(now){
+   const progress=Math.max(0,Math.min(1,(now-start)/650));
+   value.textContent=balance-Math.round(10*(1-progress)**2);
+   if(progress<1&&card.isConnected)requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+ }
+ setTimeout(()=>card.remove(),4250);
+}
+document.addEventListener('visibilitychange',presentGift);
+arena.addEventListener('close',presentGift);
 function applyProfile(data){
  account=data;
  state.theme=data.theme;
@@ -1915,9 +1967,11 @@ async function syncProfile(change){
   do{
    const next=pending[0];
    data=await requestProfile(next||{action:'load'});
+   if(data.awarded===10)giftPending=true;
    if(next)pending.shift();
   }while(pending.length);
   applyProfile(data);
+  presentGift();
  }catch{
   syncError=true;
   notify('Не удалось синхронизировать профиль. Повторите в профиле.');
@@ -2348,14 +2402,17 @@ function profile(){
   if(!u)return `<h1>Профиль</h1><div class="panel points">
     ${!tg?.initData?'Откройте приложение через Telegram для входа в профиль.':!tg.Serverless?.call?'Обновите Telegram для входа.':syncing?'Загружаем профиль…':'Профиль временно недоступен.'}
     <button class="action" data-do="sync">Повторить</button></div>`;
+  const color=/^#[0-9A-F]{6}$/.test(account.color)?account.color:null;
   const name=[u?.first_name,u?.last_name].filter(Boolean).join(' ')||'Гость';
   const initials=name.split(/\s+/).slice(0,2).map(s=>s[0]).join('');
   const photo=u?.photo_url?.startsWith('https://')?`<img alt="" src="${esc(u.photo_url)}">`:'';
   return `<h1 class="enter">Профиль</h1>
-    <div class="panel row person"><div class="avatar"><span>${esc(initials)}</span>${photo}</div>
-    <div><b>${esc(name)}</b><br><small>${u?.username?'@'+esc(u.username):'Telegram'} · ID ${u.id}</small></div></div>
+    <div class="panel row person" style="--identity:${color||'var(--accent)'}"><div class="avatar"><span>${esc(initials)}</span>${photo}</div>
+    <div><b>${esc(name)}</b><br><small>${u?.username?'@'+esc(u.username):'Telegram'} · ID ${u.id}</small>
+    ${color?`<span class="color-id"><i></i>Мой цвет <code>${color}</code></span>`:''}</div></div>
     <button class="action" data-do="sync">${syncLabel()}</button>
     <div class="panel row points"><span>Общий баланс</span><strong id="profilePoints">${credits()}</strong><small>очк.</small></div>
+    <small style="display:block;margin:10px 8px">+10 за первый вход каждый день · с 00:00 МСК</small>
     <button class="playcard" data-do="play"><span>Игры ${icon('next')}</span><b>Серия пенальти</b><small>Победа +5 · Поражение -10</small></button>
     ${progressPanel()}
     <h3 class="eyebrow">Настройки</h3><div class="panel compact">
@@ -2571,6 +2628,7 @@ function showSheet(title,html){
   sheet.scrollTop=0;
   document.documentElement.style.overflow='hidden';
 }
+sheet.addEventListener('close',presentGift);
 sheet.addEventListener('close',()=>{
   if(sheet.open)return;
   document.documentElement.style.overflow='';
@@ -2778,7 +2836,7 @@ async function refresh(silent=false,automatic=false){
       await finishSplash();
       if(version!==feedVersion)return;
       state.busy=false;ready=true;
-      $('loading')?.remove();
+      $('loading')?.remove();presentGift();
       if(!automatic||state.tab<2||state.match)render(true);
       if(!silent)enterRows($('fixtures'));
       if(state.match)enrich(state.match);
@@ -3124,7 +3182,7 @@ try{
   const memo=JSON.parse(sessionStorage.getItem('ap-week-v5')||'null');
   if(memo?.start===today()&&Date.now()-memo.at<60000&&Array.isArray(memo.events)){
     weekly=memo.events;seasonDay=memo.start;lastFull=memo.at;
-    project();warmBadges(weekly);await finishSplash();ready=true;state.updated=new Date(lastFull);render(true);$('loading')?.remove();
+    project();warmBadges(weekly);await finishSplash();ready=true;state.updated=new Date(lastFull);render(true);$('loading')?.remove();presentGift();
   }
 }catch{}
 refresh(ready,ready);

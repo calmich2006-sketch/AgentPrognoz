@@ -26,3 +26,11 @@ export const games = table('games', {
   conceded: integer('conceded'),
   delta: integer('delta')
 }, t => ({ byPlayer: index('games_owner').on(t.owner, t.finished) }));
+
+// One permanent color and one monotonically advancing reward day per account.
+export const rewards = table('rewards', {
+  owner: integer('owner').primaryKey(),
+  color: text('color').notNull().unique(),
+  day: integer('day').notNull(),
+  points: integer('points').notNull()
+});

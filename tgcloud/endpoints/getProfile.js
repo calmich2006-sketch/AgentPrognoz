@@ -41,6 +41,24 @@ function outcome(shots) {
   return { ':a': a, ':b': b, ':delta': result > 0 ? 5 : -10 };
 }
 
+// The server clock defines midnight in Moscow. A stale request cannot move
+// the date backwards, and concurrent opens compete for the same owner row.
+async function dailyReward(owner, now) {
+  const day = Math.floor((now + 3 * 3600000) / 86400000);
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const result = await db.run(`
+      INSERT INTO rewards(owner,color,day,points)
+      VALUES(:id,'#' || hex(randomblob(3)),:day,10)
+      ON CONFLICT(owner) DO UPDATE SET day=excluded.day, points=rewards.points+10
+      WHERE rewards.day < excluded.day
+      ON CONFLICT(color) DO NOTHING`, {...owner, ':day':day});
+    const row = await db.get('SELECT color,points FROM rewards WHERE owner=:id', owner);
+    if (row) return {...row, awarded:result.rowsAffected === 1 ? 10 : 0};
+    // A new account rolled a color already assigned to somebody else.
+  }
+  throw new EndpointError('Не удалось назначить цвет. Повторите вход.');
+}
+
 export default async function (input, ctx) {
   const u = ctx?.initData?.user;
   if (!Number.isSafeInteger(u?.id) || u.id < 1) return {authenticated:false};
@@ -95,7 +113,12 @@ export default async function (input, ctx) {
   const rows = await db.all('SELECT category,payload FROM favorites WHERE owner=:id ORDER BY added DESC', owner);
   const items = category => rows.filter(r => r.category === category).map(r => JSON.parse(r.payload));
   const stats = await db.get('SELECT count(*) AS played,coalesce(sum(delta),0) AS balance,coalesce(sum(delta>0),0) AS wins,coalesce(sum(scored),0) AS goals FROM games WHERE owner=:id AND finished IS NOT NULL', owner);
-  return {authenticated:true, user, id:user.id, firstName:user.first_name, username:user.username,
+  const reward = action === 'load'
+    ? await dailyReward(owner, now)
+    : await db.get('SELECT color,points FROM rewards WHERE owner=:id', owner);
+  return {color:reward?.color, awarded:reward?.awarded || 0,
+    authenticated:true, user, id:user.id, firstName:user.first_name, username:user.username,
     languageCode:user.language_code, theme:account.theme, filters:JSON.parse(account.preferences),
-    saved:items('match'), teams:items('team'), stats, history};
+    saved:items('match'), teams:items('team'),
+    stats:{...stats, balance:stats.balance+(reward?.points || 0)}, history};
 }
