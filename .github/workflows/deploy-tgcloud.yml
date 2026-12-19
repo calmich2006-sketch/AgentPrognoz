@@ -44,25 +44,31 @@ jobs:
       - run: pip install -r quant/requirements.txt
       - uses: actions/cache@v4
         with:
-          path: quant/work/raw/E0
-          key: epl-csv-v1-${{ github.run_id }}
-          restore-keys: epl-csv-v1-
+          path: quant/work/raw
+          key: football-csv-v2-${{ github.run_id }}
+          restore-keys: football-csv-v2-
       - name: Refresh results
         working-directory: quant
         run: python main.py fetch
       - name: Test predictions
         working-directory: quant
         run: python -m unittest -v
-      - name: Prepare only pre-match probabilities
+      - name: Prepare EPL probabilities when fixtures are available
+        working-directory: quant
+        continue-on-error: true
+        run: python main.py export --output ../public/epl.json
+      - name: Refresh team statistics across competitions
         id: export
         working-directory: quant
         run: |
-          python main.py export --output ../public/epl.json
+          python stat_lines.py --refresh --output ../public/stats.json
           echo "updated=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: epl
-          path: public/epl.json
+          path: |
+            public/epl.json
+            public/stats.json
           retention-days: 30
   deploy:
     needs: forecasts
