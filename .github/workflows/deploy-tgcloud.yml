@@ -6,9 +6,13 @@ on:
       - main
     paths:
       - 'public/**'
+      - 'quant/**'
+      - 'tests/**'
       - 'tgcloud/**'
       - 'tgcloud.jsonc'
       - '.github/workflows/deploy-tgcloud.yml'
+  schedule:
+    - cron: '17 6 * * *'
   workflow_dispatch:
 
 permissions:
@@ -20,11 +24,59 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  forecasts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      updated: ${{ steps.export.outputs.updated }}
+    env:
+      OPENBLAS_NUM_THREADS: '1'
+      OMP_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: quant/requirements.txt
+      - run: pip install -r quant/requirements.txt
+      - uses: actions/cache@v4
+        with:
+          path: quant/work/raw/E0
+          key: epl-csv-v1-${{ github.run_id }}
+          restore-keys: epl-csv-v1-
+      - name: Refresh results
+        working-directory: quant
+        run: python main.py fetch
+      - name: Test predictions
+        working-directory: quant
+        run: python -m unittest -v
+      - name: Prepare only pre-match probabilities
+        id: export
+        working-directory: quant
+        run: |
+          python main.py export --output ../public/epl.json
+          echo "updated=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: epl
+          path: public/epl.json
+          retention-days: 30
   deploy:
+    needs: forecasts
+    if: ${{ !cancelled() && (needs.forecasts.result == 'success' || github.event_name != 'schedule') }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out project
         uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        if: needs.forecasts.result == 'success' && needs.forecasts.outputs.updated == 'true'
+        with:
+          name: epl
+          path: public
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -32,7 +84,7 @@ jobs:
           node-version: 22
 
       - name: Test accounts
-        run: node --test tests/accounts.mjs
+        run: node --test tests/*.mjs
 
       - name: Deploy to Telegram Serverless
         env:
@@ -52,7 +104,9 @@ jobs:
 
             if [ "$status" -eq 0 ]; then
               rm -f "$log_file"
-              npx --yes --package=@tgcloud/cli tgcloud migrate --safe
+              if [ "$GITHUB_EVENT_NAME" != schedule ]; then
+                npx --yes --package=@tgcloud/cli tgcloud migrate --safe
+              fi
               exit 0
             fi
 

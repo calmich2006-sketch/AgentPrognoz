@@ -1,0 +1,12 @@
+first = 2019
+league = "E0"
+zone = "Europe/London"
+database = "work/football.duckdb"
+cache = "work/raw"
+method = "power"
+min_ev = 0.06
+kelly_fraction = 0.25
+cap = 0.005
+# Research mode. Disable real allocations until validated on timestamped prices.
+enabled = false
+books = ["pinnacle","bet365","bwin","williamhill","betvictor","betfair"]

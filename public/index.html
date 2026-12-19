@@ -543,6 +543,10 @@ body,.match,.tools{color:var(--fg)}.brand svg{margin-right:5px}.lights i{margin-
 @keyframes coinRise{from{transform:perspective(220px) rotateY(-240deg) scale(.45)}to{transform:none}}
 @keyframes gleam{50%{transform:rotate(90deg) scale(1.7);opacity:.5}}
 @keyframes sheen{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.quant{margin:18px 0;padding:16px}
+.quant summary{cursor:pointer;color:var(--accent);font-weight:600;padding:8px 0}
+.quant .option b{min-width:60px;text-align:right;color:var(--accent)}
+.quant .option{min-height:38px}
 </style>
 </head>
 <body>
@@ -2445,7 +2449,42 @@ function recentRates(data,e){
   }
   return [(rates[0][0]+rates[1][1])/2,(rates[1][0]+rates[0][1])/2];
 }
+// Static pre-match probabilities. Never use a pre-match snapshot during play.
+let leagueData=null,leagueRequest=null;
+function leagueMarkets(e){
+ if(!leagueData||e.live||e.snapshot||e.kind!=='football')return null;
+ const row=leagueData.events?.[e.rawId],now=Date.now();
+ if(!row||Date.parse(row.kick)!==Date.parse(e.date)||now>=Date.parse(e.date))return null;
+ if(!(Date.parse(leagueData.created)>now-36*3600000&&Date.parse(leagueData.through)>now-8*86400000))return null;
+ return row.markets;
+}
+async function loadLeague(e){
+ if(e.live||e.snapshot||e.kind!=='football'||!(e.id.startsWith('soccer/eng.1:')||String(e.competitionId)==='700'))return;
+ if(leagueMarkets(e))return;
+ if(!leagueRequest)leagueRequest=timedFetch('./epl.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
+ leagueData=await leagueRequest;
+ if(!leagueData)leagueRequest=null;
+ if(state.match===e&&leagueMarkets(e)&&$('picks'))$('picks').innerHTML=pickList(e);
+}
+const pct=p=>(100*p).toFixed(1).replace('.',',')+'%';
+const fair=p=>(1/p).toFixed(2).replace('.',',');
+function marketTable(e){
+ const markets=leagueMarkets(e);
+ if(!markets)return '';
+ const side={home:'П1',away:'П2',draw:'Ничья',yes:'Да',no:'Нет',over:'Больше',under:'Меньше'};
+ const names={'1x2':'Исход','btts':'Обе забьют',home:e.home.name,away:e.away.name,total:'Голы',sot:'Удары в створ',yellow:'Жёлтые карточки',corners:'Угловые',home_possession:'Владение хозяев, %'};
+ const rows=Object.entries(markets).map(([m,values])=>{
+  const split=m.lastIndexOf('_'),key=split<0?m:m.slice(0,split),line=split<0?'':' · '+m.slice(split+1).replace('.',',');
+  return '<h3 class="eyebrow">'+esc(names[key]||key)+line+'</h3>'+Object.entries(values).map(([s,p])=>
+   '<div class="row option"><span class="name">'+esc(side[s])+'</span><span>'+pct(p)+'</span><b>'+fair(p)+'</b></div>').join('');
+ }).join('');
+ const date=new Date(leagueData.through).toLocaleDateString('ru');
+ const prior=leagueData.events[e.rawId].prior||[];
+ const source=prior.length?' Учтена линия для '+prior.map(k=>k==='1x2'?'исходов':'тотала 2,5').join(' и ')+'.':' Без рыночной поправки.';
+ return '<details class="panel compact quant"><summary>Вероятности и честные коэффициенты</summary><p class="sub">АПЛ · результаты по '+date+'.'+source+' Справа — расчётный коэффициент без маржи. Преимущество над рынком не подтверждено.</p>'+rows+'</details>';
+}
 async function enrich(e){
+  loadLeague(e);
   if(e.snapshot||!e.rawId)return;
   const [path]=e.id.split(':');
   const stamp=e.id+'|'+[e.live,e.displayClock,e.home.score,e.away.score].join('|');
@@ -2506,10 +2545,11 @@ function predictions(e){
   const grid=[];
   for(let i=0;i<18;i++)for(let j=0;j<18;j++)grid.push({h:a+i,g:b+j,p:poisson(x,i)*poisson(y,j)});
   const quotes=e.prices||[];
+  const calibrated=leagueMarkets(e);
   const totals=new Set([Math.floor(a+b+x+y)+.5,a+b+.5,...quotes.filter(q=>['over','under'].includes(q.key)&&q.line>a+b).map(q=>q.line)]);
   // Use the three-way market as a prior only if all three sides are available.
   const sides=['home','draw','away'].map(k=>quotes.find(q=>q.key===k));
-  if(sides.every(Boolean)&&sides.every(q=>q.book===sides[0].book)){
+  if(!calibrated&&sides.every(Boolean)&&sides.every(q=>q.book===sides[0].book)){
     const norm=sides.reduce((n,q)=>n+1/q.dec,0);
     const group=c=>c.h>c.g?0:c.h===c.g?1:2;
     const mass=[0,0,0];
@@ -2523,24 +2563,35 @@ function predictions(e){
   const options=[];
   function add(key,label,test,line=null){
     const price=quotes.filter(q=>q.dec>1.5&&q.key===key&&q.line===line).sort((a,b)=>b.dec-a.dec)[0];
-    const probability=grid.reduce((sum,c)=>sum+(test(c.h,c.g)?c.p:0),0);
+    const distribution=calibrated?.[line===null?'1x2':'total_'+line];
+    const probability=distribution?.[key]??grid.reduce((sum,c)=>sum+(test(c.h,c.g)?c.p:0),0);
     if(probability>0)options.push({label,test,price,probability,market:['over','under'].includes(key)?'total':'result'});
   }
   add('home','Победа · '+e.home.name,(h,g)=>h>g);
   add('away','Победа · '+e.away.name,(h,g)=>h<g);
   add('draw','Ничья',(h,g)=>h===g);
-  for(const q of quotes.filter(o=>o.key.endsWith('Spread'))){
+  if(calibrated){totals.delete(.5);totals.add(2.5)}
+  for(const q of quotes.filter(o=>!calibrated&&o.key.endsWith('Spread'))){
     const home=q.key==='homeSpread',side=home?e.home:e.away;
     add(q.key,'Фора · '+side.name+' ('+(q.line>0?'+':'')+String(q.line).replace('.',',')+')',
       (h,g)=>(home?h-g:g-h)+q.line>0,q.line);
   }
   for(const n of totals){
+    if(calibrated&&!calibrated['total_'+n])continue;
     add('over','Тотал больше '+n,(h,g)=>h+g>n,n);
     add('under','Тотал меньше '+n,(h,g)=>h+g<n,n);
   }
   const pairs=[];
   for(const r of options.filter(o=>o.market==='result'))for(const t of options.filter(o=>o.market==='total')){
     const joint=grid.reduce((sum,c)=>sum+(r.test(c.h,c.g)&&t.test(c.h,c.g)?c.p:0),0);
+    // Compatibility only. Separate calibrated marginals are not a joint model.
+    if(calibrated){
+      if(joint<=0)continue;
+      const priced=[r,t].filter(o=>o.price&&o.probability>=.35).length;
+      const score=Math.min(r.probability,t.probability)+.25*(r.probability+t.probability)+.55*priced;
+      pairs.push({items:[r,t],score});
+      continue;
+    }
     if(joint<.02)continue;
     // Penalise antagonistic combinations and weak legs, even if a long price is available.
     const weakest=Math.min(r.probability,t.probability);
@@ -2555,8 +2606,10 @@ function pickList(e){
   const picks=predictions(e);
   return `    ${e.snapshot?'<button class="primary" data-do="jump">Открыть дату матча в расписании</button>':
     picks.map((p,i)=>`<section class="panel pick enter" style="--n:${i+1}"><b>${esc(p.label)}</b>
-    ${p.price?'<strong>'+p.price.dec.toFixed(2).replace('.',',')+'</strong><small>'+esc(p.price.book)+'</small>':''}</section>`).join('')}
-    ${!e.snapshot&&picks.some(p=>!p.price)?'<p class="sub">Доступных котировок выше 1,50 меньше двух</p>':''}`;
+    ${p.price?'<strong>'+p.price.dec.toFixed(2).replace('.',',')+'</strong><small>'+esc(p.price.book)+'</small>':''}
+    ${leagueMarkets(e)?'<small>Модель · '+pct(p.probability)+' · честный кэф. '+fair(p.probability)+'</small>':''}</section>`).join('')}
+    ${!e.snapshot&&picks.some(p=>!p.price)?'<p class="sub">Доступных котировок выше 1,50 меньше двух</p>':''}
+    ${marketTable(e)}`;
 }
 function detail(e){
 
