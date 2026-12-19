@@ -8,6 +8,7 @@ on:
       - 'public/**'
       - 'quant/**'
       - 'tests/**'
+      - 'scripts/pack-forecasts.mjs'
       - 'tgcloud/**'
       - 'tgcloud.jsonc'
       - '.github/workflows/deploy-tgcloud.yml'
@@ -91,6 +92,9 @@ jobs:
 
       - name: Test accounts
         run: node --test tests/*.mjs
+
+      - name: Bundle private model data
+        run: node scripts/pack-forecasts.mjs --deploy
 
       - name: Deploy to Telegram Serverless
         env:

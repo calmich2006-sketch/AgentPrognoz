@@ -4,14 +4,15 @@ import assert from 'node:assert/strict';
 
 const html=readFileSync('public/index.html','utf8');
 const data=JSON.parse(readFileSync('public/epl.json','utf8'));
-const api=new Function('data','Date',`
-  const esc=String;
-  ${html.slice(html.indexOf('function recordRate('),html.indexOf('const TEAM_RU='))}
-  ${html.slice(html.indexOf('let leagueData='),html.indexOf('async function enrich('))}
-  ${html.slice(html.indexOf('function prices('),html.indexOf('function detail('))}
-  leagueData=data;
-  return {prices,predictions,pickList,leagueMarkets,statMarkets,recordRate,setStats(value){statData=value}};
-`)(data,class extends Date {static now(){return Date.parse(data.created)}});
+import * as model from '../tgcloud/lib/forecast.js';
+let stats=null;
+const pickRows=new Function('esc',html.slice(html.indexOf('function pickRows('),html.indexOf('function pickList('))+';return pickRows')(String);
+const forecast=e=>model.predictions(e,data,stats);
+const api={...model, predictions:forecast,pickList:e=>pickRows(e,forecast(e)),
+  leagueMarkets:e=>model.leagueMarkets(e,data),statMarkets:e=>model.statMarkets(e,stats),setStats:s=>stats=s};
+const original=Date.now;
+test.before(()=>{Date.now=()=>Date.parse(data.created)});
+test.after(()=>{Date.now=original});
 const base={kind:'football',home:{name:'A'},away:{name:'B'},prices:[]};
 
 function check(fixture){
@@ -49,7 +50,7 @@ test('best decimal quote, no duplicates, no stale or suspended prices',()=>{
   assert.equal(api.prices({odds:[row]},{...base,kind:'hockey'}).length,0);
   prices.push({...prices[0],book:'Second',dec:2.05});
   prices.push({...prices[2],book:'Second',dec:1.98});
-  const picks=check({...base,prices});
+  const picks=check({...base,prices,rates:[.5,.5]});
   assert.ok(picks.some(p=>!p.estimated&&p.dec===1.98));
   // A published price should not force the less likely home win.
   assert.ok(picks.every(p=>p.probability>=.5&&p.dec!==2.05));
@@ -97,4 +98,29 @@ test('daily snapshot has usable monotone lines and team effects',()=>{
   }
   assert.equal(api.recordRate('4-2-4',true),.5);
   assert.equal(api.recordRate('4-2-4',false),.6);
+});
+test('a change in recent scoring can flip the direction of the same line',()=>{
+  const low=check({...base,rates:[.5,.5],prices:[{key:'under',line:2.5,dec:1.75,book:'Test'}]});
+  const high=check({...base,rates:[2.1,2.1]});
+  assert.ok(low.some(p=>p.label==='Тотал меньше 2,5'));
+  assert.ok(high.some(p=>p.label==='Тотал больше 2,5'));
+  assert.doesNotMatch(html,/function predictions\(|function statMarkets\(|\.\/stats\.json/);
+});
+test('server uses the requested active event, validates scores and supports a scoreboard fallback',async()=>{
+  const source=readFileSync('tgcloud/lib/match.js','utf8').replace(/^import .*;/gm,'').replaceAll('export ','');
+  const match=new Function('fetch','predictions','prices','recentRates','epl','stats',source+';return {makeForecast,fromSummary}');
+  const date=new Date(Date.now()+3600000).toISOString();
+  const comp={id:'42',date,status:{type:{state:'pre'}},competitors:['home','away'].map((homeAway,i)=>({homeAway,team:{id:String(i+1)}}))};
+  const header={id:'42',competitions:[comp]};
+  const fetch=async url=>({ok:url.includes('scoreboard'),json:async()=>({events:[header]})});
+  const m=match(fetch,model.predictions,model.prices,model.recentRates,null,null);
+  assert.equal((await m.makeForecast('football','42',date)).picks.length,2);
+  assert.equal(m.fromSummary({header},'football','43',Date.now()),null);
+  comp.status.type.state='in';
+  assert.equal(m.fromSummary({header},'football','42',Date.now()),null);
+  comp.status.displayClock='66';
+  comp.competitors.forEach(t=>t.score='1');
+  assert.equal(m.fromSummary({header},'football','42',Date.now()).picks.length,2);
+  comp.status.type.completed=true;
+  assert.equal(m.fromSummary({header},'football','42',Date.now()),null);
 });

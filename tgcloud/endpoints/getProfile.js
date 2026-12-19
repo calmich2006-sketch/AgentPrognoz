@@ -1,4 +1,5 @@
 import { db, EndpointError } from 'sdk';
+import { makeForecast } from '../lib/match.js';
 
 function check(ok) {
   if (!ok) throw new EndpointError('Некорректные данные профиля');
@@ -59,6 +60,54 @@ async function dailyReward(owner, now) {
   throw new EndpointError('Не удалось назначить цвет. Повторите вход.');
 }
 
+// One fixed opening credit per account, including pre-existing accounts.
+// All entries in this expression are server-owned. Never increment on login.
+const openingCredit=100, unlockCost=50;
+const balanceSQL=`(${openingCredit}
+  + COALESCE((SELECT points FROM rewards WHERE owner=:id),0)
+  + COALESCE((SELECT sum(delta) FROM games WHERE owner=:id AND finished IS NOT NULL),0)
+  - COALESCE((SELECT sum(cost) FROM unlocks WHERE owner=:id),0))`;
+
+async function forecast(input,user,owner,now){
+  const {kind,rawId,buy=false}=input;
+  check(['football','hockey'].includes(kind)&&typeof rawId==='string'&&/^[1-9]\d{0,19}$/.test(rawId));
+  check(typeof buy==='boolean');
+  const params={...owner,':key':user.id+':'+kind+':'+rawId};
+  const get=()=>db.get(`SELECT ${balanceSQL} AS balance,u.payload,u.updated
+    FROM accounts a LEFT JOIN unlocks u ON u.owner=a.owner AND u.key=:key WHERE a.owner=:id`,params);
+  let row=await get();
+  check(row);
+  const result=(status,report,paid=0)=>({authenticated:true,user,status,kind,rawId,
+    balance:row.balance,cost:unlockCost,paid,report});
+  if(!row.payload&&!buy)return result('locked');
+  if(!row.payload&&row.balance<unlockCost)return result('insufficient');
+  const saved=row.payload?JSON.parse(row.payload):null;
+  if(saved&&(input.live===undefined||input.live===saved.live)&&now-row.updated<(saved.live?20000:300000)&&(saved.live||now<saved.kick))
+    return result('open',saved);
+
+  // Fetch before committing. An unavailable game must never consume currency.
+  const report=await makeForecast(kind,rawId,input.date);
+  if(!report||typeof input.live==='boolean'&&input.live!==report.live){
+    if(saved&&!saved.live&&now<saved.kick&&input.live!==true)return result('open',saved);
+    return result('unavailable');
+  }
+  if(saved){
+    await db.run(`UPDATE unlocks SET updated=:now,payload=:payload
+      WHERE owner=:id AND key=:key AND updated<:now`,
+      {...params,':now':now,':payload':JSON.stringify(report)});
+    return result('open',report);
+  }
+  // Atomic across retries, simultaneous purchases and devices. The unique row
+  // is the debit, so there is no separate balance update that could be lost.
+  const change=await db.run(`INSERT INTO unlocks(key,owner,cost,purchased,updated,payload)
+    SELECT :key,:id,:price,:now,:now,:payload WHERE ${balanceSQL}>=:price
+    ON CONFLICT(key) DO NOTHING`,
+    {...params,':price':unlockCost,':now':now,':payload':JSON.stringify(report)});
+  row=await get();
+  return row.payload?result('open',JSON.parse(row.payload),change.rowsAffected===1?unlockCost:0)
+    :result('insufficient');
+}
+
 export default async function (input, ctx) {
   const u = ctx?.initData?.user;
   if (!Number.isSafeInteger(u?.id) || u.id < 1) return {authenticated:false};
@@ -67,6 +116,7 @@ export default async function (input, ctx) {
   const owner = { ':id': u.id };
   const { action = 'load' } = input || {};
   const now = Date.now();
+  if (action === 'forecast') return forecast(input,user,owner,now);
   if (action === 'load') {
     await db.run("INSERT INTO accounts(owner,identity,theme,preferences) VALUES(:id,:info,'dark','{}') ON CONFLICT(owner) DO UPDATE SET identity=excluded.identity WHERE identity<>excluded.identity",
       {...owner, ':info':JSON.stringify(user)});
@@ -112,13 +162,15 @@ export default async function (input, ctx) {
   const account = await db.get('SELECT theme,preferences FROM accounts WHERE owner=:id', owner);
   const rows = await db.all('SELECT category,payload FROM favorites WHERE owner=:id ORDER BY added DESC', owner);
   const items = category => rows.filter(r => r.category === category).map(r => JSON.parse(r.payload));
-  const stats = await db.get('SELECT count(*) AS played,coalesce(sum(delta),0) AS balance,coalesce(sum(delta>0),0) AS wins,coalesce(sum(scored),0) AS goals FROM games WHERE owner=:id AND finished IS NOT NULL', owner);
   const reward = action === 'load'
     ? await dailyReward(owner, now)
     : await db.get('SELECT color,points FROM rewards WHERE owner=:id', owner);
+  const stats = await db.get(`SELECT count(*) AS played,${balanceSQL} AS balance,
+    coalesce(sum(delta>0),0) AS wins,coalesce(sum(scored),0) AS goals
+    FROM games WHERE owner=:id AND finished IS NOT NULL`, owner);
   return {color:reward?.color, awarded:reward?.awarded || 0,
     authenticated:true, user, id:user.id, firstName:user.first_name, username:user.username,
     languageCode:user.language_code, theme:account.theme, filters:JSON.parse(account.preferences),
     saved:items('match'), teams:items('team'),
-    stats:{...stats, balance:stats.balance+(reward?.points || 0)}, history};
+    stats, history};
 }

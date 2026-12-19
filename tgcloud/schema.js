@@ -34,3 +34,13 @@ export const rewards = table('rewards', {
   day: integer('day').notNull(),
   points: integer('points').notNull()
 });
+
+// One purchase is both the debit and the permanent right to read this match.
+export const unlocks = table('unlocks', {
+  key: text('key').primaryKey(),
+  owner: integer('owner').notNull(),
+  cost: integer('cost').notNull(),
+  purchased: integer('purchased').notNull(),
+  updated: integer('updated').notNull(),
+  payload: text('payload').notNull()
+}, t => ({ byOwner: index('unlocks_owner').on(t.owner) }));

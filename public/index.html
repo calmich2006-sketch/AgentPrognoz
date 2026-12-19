@@ -546,6 +546,16 @@ body,.match,.tools{color:var(--fg)}.brand svg{margin-right:5px}.lights i{margin-
 #picks .pick{padding:18px 16px;gap:14px;margin-top:12px}
 #picks .pick b{font-size:16px;line-height:1.35;min-width:0}
 #picks .pick strong{background:var(--tint);border-radius:14px;padding:9px 12px;font-size:21px;white-space:nowrap;letter-spacing:-.03em}
+.forecastLock{position:relative;isolation:isolate;border-radius:26px;overflow:hidden}
+.blurPreview{pointer-events:none;user-select:none;opacity:.72}
+#picks .blurPreview .pick{display:flex;align-items:center;justify-content:space-between;margin:0;height:86px}
+#picks .blurPreview .pick+.pick{margin-top:12px}
+.blurPreview b,.blurPreview strong{filter:blur(7px);opacity:.64;white-space:nowrap}
+.blurPreview .pick:last-child b{transform:scaleX(.78);transform-origin:left}
+.lockCenter{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:12px;background:radial-gradient(ellipse at center,var(--bg) 6%,transparent 86%)}
+.lockCenter .primary{display:flex;align-items:center;justify-content:center;gap:9px;margin:0;padding:0 20px;width:min(86%,278px);animation:none;font-size:16px;box-shadow:0 6px 26px #0002}
+.lockCenter svg{width:20px;height:20px}
+.lockCenter small{font-weight:550;font-size:13px;color:var(--fg);border-radius:24px;padding:6px 13px;background:color-mix(in srgb,var(--bg) 90%,transparent)}
 </style>
 </head>
 <body>
@@ -602,32 +612,6 @@ const API_HOSTS=['https://site.api.espn.com/apis/site/v2/sports','https://site.w
   const monthNames=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
   const fullDay=d=>d.toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'});
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  function recordRate(value,football){
-    if(!value)return null;
-    const nums=String(value).match(/\d+/g)?.map(Number)||[];
-    if(nums.length<2)return null;
-    // ESPN soccer records are wins, draws, losses. NHL records put losses second.
-    const [w,second,third=0]=nums,total=w+second+third;
-    const d=football&&nums.length===3?second:third;
-    return total?((w+d*.5)/total):null;
-  }
-  function poisson(lambda,k){return Math.exp(-lambda)*Math.pow(lambda,k)/factorial(k);}
-  function factorial(n){let v=1;for(let i=2;i<=n;i++)v*=i;return v;}
-  function buildForecast(e){
-    const rate=t=>{
-      const season=recordRate(t.record,e.kind==='football');
-      if(e.kind!=='football'||!/^([WDL]){3,5}$/.test(t.form||''))return season;
-      const recent=[...t.form].reduce((sum,r)=>sum+(r==='W'?1:r==='D' ? .5 : 0),0)/t.form.length;
-      return season===null?recent:.75*season+.25*recent;
-    };
-    const hr=rate(e.home),ar=rate(e.away),hasForm=hr!==null&&ar!==null;
-    const strength=(v)=>Math.max(.72,Math.min(1.3,1+(v-.5)*.48));
-    const homeFactor=hasForm?strength(hr)/((strength(hr)+strength(ar))/2):1;
-    const awayFactor=hasForm?strength(ar)/((strength(hr)+strength(ar))/2):1;
-    const baseHome=e.kind==='hockey'?3.05:1.45,baseAway=e.kind==='hockey'?2.75:1.15;
-    const lh=baseHome*homeFactor,la=baseAway*awayFactor;
-    return {hasForm,lambda:[lh,la]};
-  }
   const TEAM_RU={
     'Arsenal':'Арсенал','Chelsea':'Челси','Liverpool':'Ливерпуль','Manchester City':'Манчестер Сити','Manchester United':'Манчестер Юнайтед','Tottenham Hotspur':'Тоттенхэм','Newcastle United':'Ньюкасл','Aston Villa':'Астон Вилла','West Ham United':'Вест Хэм','Brighton & Hove Albion':'Брайтон','Everton':'Эвертон','Leicester City':'Лестер','Wolverhampton Wanderers':'Вулверхэмптон','Crystal Palace':'Кристал Пэлас','Nottingham Forest':'Ноттингем Форест','Fulham':'Фулхэм','Brentford':'Брентфорд','Bournemouth':'Борнмут','Ipswich Town':'Ипсвич','Southampton':'Саутгемптон',
     'Real Madrid':'Реал Мадрид','Barcelona':'Барселона','Atletico Madrid':'Атлетико Мадрид','Atlético Madrid':'Атлетико Мадрид','Sevilla':'Севилья','Valencia':'Валенсия','Villarreal':'Вильярреал','Real Sociedad':'Реал Сосьедад','Athletic Club':'Атлетик Бильбао','Girona':'Жирона','Real Betis':'Бетис',
@@ -1980,6 +1964,7 @@ async function syncProfile(change){
    if(next)pending.shift();
   }while(pending.length);
   applyProfile(data);
+  if(state.match)readForecast(state.match);
   presentGift();
  }catch{
   syncError=true;
@@ -2089,9 +2074,12 @@ function startShootout(team,rival,game){
  const power=()=>1-Math.abs(1-time%1060/530);
  const arc=(f,bend)=>4*f*(1-f)*bend;
  // World units are metres. Scale about the feet, preserving the selected glove target.
- const keeperScale=1.13,saveMargin=.10;
+ const keeperScale=1.26,saveMargin=.10,ballRadius=.145;
+ const radiusAt=z=>ballRadius+.048*Math.max(0,z)/11;
+ const outsideGoal=(x,y)=>Math.abs(x)+ballRadius>3.655||y+ballRadius>2.44;
+ const ballHeight=(f,y)=>radiusAt(11)*(1-f)+y*f+arc(f,.27);
  function touchBall(p){
-  const [x,y]=project(...target),radius=(.115+saveMargin)*s*r,n=Math.ceil(radius)+2;
+  const [x,y]=project(...target),radius=(ballRadius+saveMargin)*s*r,n=Math.ceil(radius)+2;
   mask.width=mask.height=n*2;
   mc.setTransform(r,0,0,r,n-x*r,n-y*r);
   player(p,mc);
@@ -2107,7 +2095,7 @@ function startShootout(team,rival,game){
   w=cv.clientWidth;h=cv.clientHeight;r=Math.min(2,devicePixelRatio||1);
   cv.width=bg.width=Math.round(w*r);cv.height=bg.height=Math.round(h*r);
   ctx.setTransform(r,0,0,r,0,0);
-  s=Math.min(w/9.45,h/16.3);base=h*.505;ballY=project(0,.11,11)[1];
+  s=Math.min(w/9.45,h/16.3);base=h*.505;ballY=project(0,radiusAt(11),11)[1];
   const c=bg.getContext('2d');c.scale(r,r);
   c.fillStyle=gradient(c,0,base,'#090e19','#1e2c43','#52617b');c.fillRect(0,0,w,h);
   const turf=base-.38*s;
@@ -2205,7 +2193,7 @@ function startShootout(team,rival,game){
   c.restore();
  }
  function ball(x,y,z){
-  const [X,Y,k]=project(x,y,z),R=(.115+.038*z/11)*k,c=ctx;
+  const [X,Y,k]=project(x,y,z),R=radiusAt(z)*k,c=ctx;
   dot(c,X,project(x,0,z)[1],R*1.3,'#0006',.32);
   c.save();c.translate(X,Y);c.rotate(flight*(10+spin*9));c.scale(R,R);
   const g=c.createRadialGradient(-.36,-.45,.1,0,0,1);g.addColorStop(0,'white');g.addColorStop(1,'#a5afbf');
@@ -2248,7 +2236,7 @@ function startShootout(team,rival,game){
   }else{
    pace=490;
    const error=1-accuracy(power()),angle=rand()*Math.PI*2;
-   target=[aim[0]+spin*.27+Math.cos(angle)*error*2.35,Math.max(.115,aim[1]+Math.sin(angle)*error*1.85)];
+   target=[aim[0]+spin*.27+Math.cos(angle)*error*2.35,Math.max(ballRadius,aim[1]+Math.sin(angle)*error*1.85)];
    const n=history.length,last=history[n-1];
    const alternating=n>=3&&Math.sign(last[0])===Math.sign(history[n-3][0])&&Math.sign(last[0])!==Math.sign(history[n-2][0]);
    const predicted=alternating?history[n-2]:last;
@@ -2263,7 +2251,7 @@ function startShootout(team,rival,game){
  }
  function resolve(){
   const [x,y]=target;
-  const miss=Math.abs(x)>3.55||y>2.33;
+  const miss=outsideGoal(x,y);
   const saved=!miss&&touchBall(pose());
   outcome=miss?'Мимо':saved?'Сейв':'Гол';
   const goal=!miss&&!saved;
@@ -2336,25 +2324,25 @@ function startShootout(team,rival,game){
   }
   ctx.restore();
   if(aim){
-   const [x,y]=project(aim[0]+spin*.27,aim[1]),color=Math.abs(aim[0]+spin*.27)>3.55||aim[1]>2.33?'#ff8b76':'#ffdfab';
+   const [x,y]=project(aim[0]+spin*.27,aim[1]),color=outsideGoal(aim[0]+spin*.27,aim[1])?'#ff8b76':'#ffdfab';
    for(let j=1;j<26;j++){
-    const f=(j+(reduced.matches?0:(clock/180)%1))/26,[px,py]=project((aim[0]+spin*.27)*f+arc(f,spin),.11+(aim[1]-.11)*f+arc(f,.27),11*(1-f));
+    const f=(j+(reduced.matches?0:(clock/180)%1))/26,[px,py]=project((aim[0]+spin*.27)*f+arc(f,spin),ballHeight(f,aim[1]),11*(1-f));
     dot(ctx,px,py,2.5-f,color);
    }
    dot(ctx,x,y,14,'#10172288');ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();dot(ctx,x,y,3,color);
   }else if(phase==='aim'){
-   ctx.beginPath();ctx.arc(w/2,ballY,.153*project(0,0,11)[2]+7+Math.sin(clock/280)*2,0,7);ctx.lineWidth=1.5;ctx.strokeStyle='#ffdfab9a';ctx.stroke();
+   ctx.beginPath();ctx.arc(w/2,ballY,radiusAt(11)*project(0,0,11)[2]+7+Math.sin(clock/280)*2,0,7);ctx.lineWidth=1.5;ctx.strokeStyle='#ffdfab9a';ctx.stroke();
   }
   const f=flight,post=phase==='result'?Math.min(1,time/550):0;
   const rebound=outcome==='Сейв';
   if(phase==='flight'&&!reduced.matches){
    for(let i=4;i>0;i--){
     const t=Math.max(0,f-i*.024);
-    const [x,y,k]=project(target[0]*t+arc(t,spin),.11+(target[1]-.11)*t+arc(t,.27),11*(1-t));
-    dot(ctx,x,y,.095*k,'rgba(255,237,203,'+(.18-.035*i)+')');
+    const [x,y,k]=project(target[0]*t+arc(t,spin),ballHeight(t,target[1]),11*(1-t));
+    dot(ctx,x,y,ballRadius*.83*k,'rgba(255,237,203,'+(.18-.035*i)+')');
    }
   }
-  ball((target?.[0]||0)*f*(rebound?1-post*.33:1)+arc(f,spin),.11+((target?.[1]||.11)-.11)*f*(1-post*post)+arc(f,.27),11*(1-f)+post*(rebound?4:-1.45));
+  ball((target?.[0]||0)*f*(rebound?1-post*.33:1)+arc(f,spin),ballHeight(f,(target?.[1]||ballRadius)*(1-post*post)+radiusAt(rebound?4:0)*post*post),11*(1-f)+post*(rebound?4:-1.45));
   raf=requestAnimationFrame(frame);
  }
  const point=e=>{const b=cv.getBoundingClientRect();return [e.clientX-b.left,e.clientY-b.top]};
@@ -2366,11 +2354,11 @@ function startShootout(team,rival,game){
    const scale=Math.min(s,48);
    // Direct targeting over the goal, short relative swipes below it.
    if(drag[1]<=base+scale*.65){
-    aim=[clamp((x-w/2)/s,-4.1,4.1),clamp((base-y)/s,.12,2.84)];
+    aim=[clamp((x-w/2)/s,-4.1,4.1),clamp((base-y)/s,ballRadius,2.84)];
    }else if(dy<14)aim=null;
    else{
     const rx=dx/(scale*.64),ry=.16+(dy-14)/(scale*1.12);
-    aim=[clamp(rx,-4.1,4.1),clamp(ry,.12,2.24)];
+    aim=[clamp(rx,-4.1,4.1),clamp(ry,ballRadius,2.24)];
    }
   }else if(phase==='ready'){
    const direct=drag[1]<base+s*.65;
@@ -2421,7 +2409,7 @@ function profile(){
     ${color?`<span class="color-id"><i></i>Мой цвет <code>${color}</code></span>`:''}</div></div>
     <button class="action" data-do="sync">${syncLabel()}</button>
     <div class="panel row points"><span>Валюта</span><strong id="profilePoints">${credits()}</strong></div>
-    <small style="display:block;margin:10px 8px">+10 за первый вход каждый день · с 00:00 МСК</small>
+    <small style="display:block;margin:10px 8px">100 на старте · +10 за первый вход в день по Москве</small>
     <button class="playcard" data-do="play"><span>Игры ${icon('next')}</span><b>Серия пенальти</b><small>Победа +5 · Поражение −10</small></button>
     ${progressPanel()}
     <h3 class="eyebrow">Настройки</h3><div class="panel compact">
@@ -2430,269 +2418,96 @@ function profile(){
     <h3 class="eyebrow">Избранное</h3><div class="panel compact">
     ${['Матчи','Команды'].map((name,i)=>`<button class="option row" data-do="savedTab" data-v="${i}">${icon(i?'profile':'star')}<span class="name">${name}</span><small>${i?state.teams.length:state.saved.length}</small>${icon('next')}</button>`).join('')}</div>`;
 }
-// Accept only published prices, never opening prices or synthetic odds.
-// Use recent completed games only, keyed by team ID, before this fixture.
-const reports=new Map();
-function recentRates(data,e){
-  const rates=[];
-  for(const t of [e.home,e.away]){
-    const team=data.lastFiveGames?.find(x=>String(x.team?.id)===String(t.id));
-    const games=(team?.events||[]).filter(g=>Date.parse(g.gameDate)<Math.min(Date.now(),Date.parse(e.date))&&
-      /^W|^D|^L/.test(g.gameResult)&&[g.homeTeamScore,g.awayTeamScore].every(v=>/^\d+$/.test(String(v))));
-    if(games.length<3)return null;
-    const points=games.slice(0,5).map(g=>{
-      const home=String(g.homeTeamId)===String(t.id);
-      return [Number(home?g.homeTeamScore:g.awayTeamScore),Number(home?g.awayTeamScore:g.homeTeamScore)];
-    });
-    rates.push([0,1].map(i=>points.reduce((s,p)=>s+Math.min(p[i],e.kind==='hockey'?8:5),0)/points.length));
-  }
-  return [(rates[0][0]+rates[1][1])/2,(rates[1][0]+rates[0][1])/2];
+const forecastKey=e=>e.kind+':'+e.rawId;
+const reading=new Set();
+let buying='';
+function currentAccess(e){
+ const value=state.activeForecast;
+ return value?.key===forecastKey(e)?value:null;
 }
-// Static pre-match probabilities. Never use a pre-match snapshot during play.
-let leagueData=null;
-function leagueMarkets(e){
- if(!leagueData||e.live||e.snapshot||e.kind!=='football')return null;
- const row=leagueData.events?.[e.rawId],now=Date.now();
- if(!row||Date.parse(row.kick)!==Date.parse(e.date)||now>=Date.parse(e.date))return null;
- if(!(Date.parse(leagueData.created)>now-36*3600000&&Date.parse(leagueData.through)>now-8*86400000))return null;
- return row.markets;
+function renderPicks(e,animate=false){
+ if(!state.match||forecastKey(e)!==forecastKey(state.match)||!$('picks'))return;
+ const view=$('picks');
+ view.innerHTML=pickList(state.match);
+ if(animate&&!reduced.matches)view.animate([{opacity:.3,filter:'blur(8px)',transform:'translateY(6px)'},{opacity:1,filter:'blur(0px)',transform:'none'}],{duration:380,easing:'ease-out'});
 }
-let statData=null;
-const statNames={corners:'Угловые',yellow:'Жёлтые карточки',sot:'Удары в створ'};
-function statMarkets(e){
-  const now=Date.now(),kick=Date.parse(e.date),created=Date.parse(statData?.created);
-  if(e.kind!=='football'||e.live||e.snapshot||e.completed||!e.home.id||!e.away.id||e.home.id===e.away.id||
-     !(kick>now&&kick<now+14*86400000&&created<=now+300000&&created>now-36*3600000))return [];
-  const league=e.competitionId?statData.leagues?.[e.competitionId]:
-    Object.values(statData.leagues||{}).find(l=>e.id?.startsWith('soccer/'+l.slug+':'));
-  const out=[];
-  for(const [family,name] of Object.entries(statNames)){
-    const row=league?.markets?.[family],through=Date.parse(row?.through);
-    if(!(through<=created&&through>now-10*86400000)||!Array.isArray(row.lines))continue;
-    const h=row.teams?.[e.home.id]?.[0],a=row.teams?.[e.away.id]?.[1];
-    if(!Number.isFinite(h)||!Number.isFinite(a))continue;
-    row.lines.forEach((line,i)=>{
-      const base=row.base?.[i];
-      if(!Number.isFinite(base)||!(line>0&&line%1===.5))return;
-      const over=1/(1+Math.exp(-(base+h+a)));
-      const probability=Math.max(over,1-over);
-      if(probability>=.56&&Math.round(100/probability)>150)
-        out.push({family,name,line,over:over>.5,probability});
-    });
+async function readForecast(e,buy=false){
+ if(!account||!e||e.snapshot)return;
+ const key=forecastKey(e),prior=currentAccess(e);
+ if(reading.has(key)||buy&&(buying||!['locked','insufficient'].includes(prior?.status)||credits()<50))return;
+ reading.add(key);
+ if(buy){buying=key;renderPicks(e)}
+ let animate=false;
+ try{
+  const data=await requestProfile({action:'forecast',kind:e.kind,rawId:String(e.rawId),live:!!e.live,date:e.date,buy});
+  if(data.kind!==e.kind||String(data.rawId)!==String(e.rawId)||!Number.isFinite(data.balance))throw Error('match');
+  if(buy||(!buying&&state.match&&forecastKey(state.match)===key)){
+   account.stats.balance=data.balance;
+   presentGift();
+   if($('profilePoints'))$('profilePoints').textContent=credits();
   }
-  return out;
+  if(state.match&&forecastKey(state.match)===key){
+   state.activeForecast={key,status:data.status,report:data.report};
+   animate=data.status==='open'&&prior?.status!=='open';
+   if(data.paid)try{tg.HapticFeedback?.notificationOccurred('success')}catch{}
+  }
+ }catch{
+  if(state.match&&forecastKey(state.match)===key)state.activeForecast={key,status:'error'};
+ }finally{
+  reading.delete(key);
+  if(buying===key)buying='';
+  renderPicks(e,animate);
+  if(buy&&state.match&&forecastKey(state.match)!==key)renderPicks(state.match);
+ }
 }
-const checks=new Map();
-async function loadLeague(){
-  // Each snapshot can load and expire independently of the other.
-  await Promise.all(['epl','stats'].map(async name=>{
-    const current=name==='epl'?leagueData:statData;
-    if(Date.now()-(checks.get(name)||0)<(current?900000:60000))return;
-    checks.set(name,Date.now());
-    const data=await timedFetch('./'+name+'.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
-    if(name==='epl'&&data?.events)leagueData=data;
-    else if(name==='stats'&&data?.leagues)statData=data;
-    else return;
-    if(ready&&state.match&&state.match.kind==='football'&&$('picks'))$('picks').innerHTML=pickList(state.match);
-  }));
+function lockedPicks(e,access){
+ const linked=!!(tg?.initData&&tg.Serverless?.call),hasAccount=!!account;
+ const status=access?.status,price=50;
+ let action='',text='Проверяем доступ…',hint=hasAccount?'Баланс · '+credits():'Загрузка профиля';
+ if(!linked){text='Откройте в Telegram';hint='Два прогноза за 50 единиц валюты'}
+ else if(!hasAccount&&syncError){text='Повторить вход';hint='Нет связи с профилем';action='sync'}
+ else if(buying){text='Открываем…'}
+ else if(status==='error'||status==='unavailable'){
+  text='Повторить проверку';action='checkForecast';
+  hint=status==='error'?'Нет связи с сервером':'Нет свежих данных по матчу';
+ }else if(status==='locked'||status==='insufficient'){
+  if(credits()<price){
+   text='Не хватает '+(price-credits());hint='Баланс · '+credits()+' из 50  ·  Обновить';action='checkForecast';
+  }else{
+   text='Разблокировать за 50';action='unlock';hint='Оба прогноза  ·  Баланс '+credits();
+  }
+ }
+ return `<div class="forecastLock">
+   <div aria-hidden="true" class="blurPreview">${[0,1].map(()=>'<div class="panel pick"><b>██████ · ███████</b><strong>█,██</strong></div>').join('')}</div>
+   <div class="lockCenter">
+    <button class="primary" type="button" ${action?'data-do="'+action+'"':'disabled'}>
+     <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="16" height="12" rx="4"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>${text}
+    </button>
+    <small>${hint}</small>
+   </div>
+ </div>`;
 }
-async function enrich(e){
-  loadLeague();
-  if(e.snapshot||!e.rawId)return;
-  const [path]=e.id.split(':');
-  const stamp=e.id+'|'+[e.live,e.displayClock,e.home.score,e.away.score].join('|');
-  let extra=reports.get(stamp);
-  if(!extra||Date.now()-extra.at>(e.live?25000:60000)){
-    for(const host of API_HOSTS)try{
-      const response=await timedFetch(host+'/'+path+'/summary?event='+encodeURIComponent(e.rawId),{cache:'no-store'});
-      if(!response.ok)continue;
-      const data=await response.json();
-      if(String(data.header?.id)!==String(e.rawId))continue;
-      const sides=data.header.competitions?.[0]?.competitors||[];
-      if(![e.home,e.away].every((t,i)=>sides.some(c=>c.homeAway===(i?'away':'home')&&String(c.id||c.team?.id)===String(t.id))))continue;
-      const odds=[data.pickcenter,data.odds].filter(Array.isArray).flat();
-      extra={at:Date.now(),rates:recentRates(data,e),quotes:prices({odds},e)};
-      if(reports.size>100)reports.clear();
-      reports.set(stamp,extra);
-      break;
-    }catch{}
-  }
-  if(!extra||state.match!==e)return;
-  e.rates=extra.rates;
-  const keys=new Set(extra.quotes.map(q=>[q.key,q.book,q.line].join('|')));
-  e.prices=[...extra.quotes,...(e.prices||[]).filter(q=>!keys.has([q.key,q.book,q.line].join('|')))];
-  const target=$('picks');
-  if(target)target.innerHTML=pickList(e);
-}
-function prices(comp,e){
-  const out=[];
-  for(const row of comp.odds||[]){
-    const book=row?.provider?.name;
-    if(!book||row.suspended||e.live&&row.isLive!==true||!e.live&&row.isLive===true)continue;
-    for(const [market,keys] of [['moneyline',['home','draw','away']],['total',['over','under']],['pointSpread',['home','away']]]){
-      // NHL moneyline includes overtime. Only use regulation markets here.
-      if(e.kind==='hockey'&&row.regulationOnly!==true)continue;
-      for(const key of keys){
-        const values=row[market]?.[key];
-        const q=e.live?values?.live:(values?.current||values?.close);
-        if(!q||q.suspended)continue;
-        const american=Number(String(q.odds).replace('−','-'));
-        const dec=Math.round((american>=100?1+american/100:american<=-100?1-100/american:0)*100)/100;
-        const line=Number(String(q.line).replace(/^[ou]/i,''));
-        if(dec<=1||!Number.isFinite(dec)||market==='total'&&!(line>0&&line%1===.5))continue;
-        if(market==='pointSpread'&&(!Number.isFinite(line)||Math.abs(line)%1!==.5))continue;
-        out.push({key:market==='pointSpread'?key+'Spread':key,book,dec,line:market==='moneyline'?null:line});
-      }
-    }
-  }
-  return out;
-}
-function predictions(e){
-  const hockey=e.kind==='hockey',a=e.live?Number(e.home.score)||0:0,b=e.live?Number(e.away.score)||0:0;
-  const clock=String(e.displayClock||e.detail).match(/(\d+)(?::(\d+))?/);
-  const elapsed=hockey&&clock&&e.period?e.period*20-Number(clock[1])-Number(clock[2]||0)/60:
-    /half.?time|^HT$/i.test(e.detail)?45:Number(clock?.[1]||0);
-  const left=e.live?Math.max(.01,Math.min(1,1-elapsed/(hockey?60:90))):1;
-  const model=buildForecast(e);
-  const [x,y]=model.lambda.map((v,i)=>(e.rates?.length===2 ? .7*v+.3*e.rates[i]:v)*left);
-  const grid=[];
-  for(let i=0;i<18;i++)for(let j=0;j<18;j++)grid.push({h:a+i,g:b+j,p:poisson(x,i)*poisson(y,j)});
-  const quotes=e.prices||[];
-  const calibrated=leagueMarkets(e);
-  // Apply the three-way prior to the score grid, including derived handicaps.
-  const sides=['home','draw','away'];
-  const complete=quotes.map(o=>sides.map(key=>quotes.find(q=>q.book===o.book&&q.key===key)))
-    .find(set=>set.every(q=>q&&Number.isFinite(q.dec)&&q.dec>1));
-  const prior=calibrated?.['1x2'];
-  if(prior||complete){
-    const inverse=prior?sides.map(k=>prior[k]):complete.map(q=>1/q.dec);
-    const norm=inverse.reduce((s,v)=>s+v,0);
-    const group=c=>c.h>c.g?0:c.h===c.g?1:2;
-    const mass=[0,0,0];
-    grid.forEach(c=>mass[group(c)]+=c.p);
-    const weight=prior ? 1 : model.hasForm ? .45 : .7;
-    for(const c of grid){
-      const k=group(c);
-      if(mass[k])c.p*=1-weight+weight*inverse[k]/(norm*mass[k]);
-    }
-  }
-  // Blend complete two-sided lines after removing margin within each book.
-  // This keeps an underdog's handicap tied to the actual spread.
-  if(!hockey&&!e.live){
-    for(const [key,opposite] of [['over','under'],['homeSpread','awaySpread']]){
-      const spread=key==='homeSpread';
-      const lines=new Map();
-      for(const q of quotes){
-        if(q.key!==key||Math.abs(q.line)%1!==.5||!(q.dec>1))continue;
-        const other=quotes.find(o=>o.book===q.book&&o.key===opposite&&o.line===(spread?-q.line:q.line)&&o.dec>1);
-        if(!other)continue;
-        const mass=1/q.dec+1/other.dec;
-        if(!(mass>=.95&&mass<=1.25))continue;
-        const prices=lines.get(q.line)||[];
-        prices.push(1/q.dec/mass);
-        lines.set(q.line,prices);
-      }
-      const main=[...lines].sort((a,b)=>b[1].length-a[1].length)[0];
-      if(!main)continue;
-      const [line,values]=main;
-      const yes=c=>spread?c.h-c.g+line>0:c.h+c.g>line;
-      const p=grid.reduce((s,c)=>s+(yes(c)?c.p:0),0);
-      if(!(p>0&&p<1))continue;
-      const market=values.reduce((s,v)=>s+v,0)/values.length;
-      const weight=calibrated ? .25 : .65;
-      const adjusted=p+weight*(market-p);
-      for(const c of grid)c.p*=yes(c)?adjusted/p:(1-adjusted)/(1-p);
-    }
-  }
-  const sum=grid.reduce((total,c)=>total+c.p,0);
-  for(const c of grid)c.p/=sum;
-  const chance=test=>grid.reduce((total,c)=>total+(test(c.h,c.g)?c.p:0),0);
-  const options=[];
-  function add(family,key,line,label,test,estimate){
-    const gridChance=test?chance(test):null;
-    const probability=estimate??gridChance;
-    if(!(probability>0&&probability<1))return;
-    const price=quotes.filter(q=>q.key===key&&q.line===line&&Number.isFinite(q.dec)&&q.dec>1)
-      .sort((a,b)=>b.dec-a.dec)[0];
-    const dec=price?.dec??Math.round(100/probability)/100;
-    if(!Number.isFinite(dec)||dec<=1)return;
-    // Probability dominates. The capped price bonus avoids chasing long shots.
-    const score=probability+(price ? .01+.05*Math.log(Math.min(dec,3)/1.5) : 0);
-    options.push({family,label,test,gridChance,probability,dec,estimated:!price,score});
-  }
-  add('result','home',null,'Победа · '+e.home.name,(h,g)=>h>g);
-  add('result','away',null,'Победа · '+e.away.name,(h,g)=>h<g);
-  add('result','draw',null,'Ничья',(h,g)=>h===g);
-  const lineText=n=>String(n).replace('.',',');
-  const handled=new Set();
-  for(const q of quotes){
-    if(!['homeSpread','awaySpread'].includes(q.key)||Math.abs(q.line)%1!==.5)continue;
-    const id=q.key+q.line;
-    if(handled.has(id))continue;
-    handled.add(id);
-    const home=q.key==='homeSpread',side=home?e.home:e.away;
-    add('result',q.key,q.line,'Фора · '+side.name+' ('+(q.line>0?'+':'')+lineText(q.line)+')',
-      (h,g)=>(home?h-g:g-h)+q.line>0);
-  }
-  for(const [family,count,mean,stat,team] of [
-    ['total',a+b,x+y,(h,g)=>h+g,null],
-    ['home',a,x,h=>h,e.home],
-    ['away',b,y,(_,g)=>g,e.away]
-  ]){
-    const lines=new Set([count+.5,count+Math.floor(mean)+.5,count+Math.ceil(mean)+.5]);
-    if(!team)for(const q of quotes)if(['over','under'].includes(q.key)&&q.line>count)lines.add(q.line);
-    for(const n of lines){
-      const market=calibrated?.[family+'_'+n];
-      const prefix=team?team.name+' · ИТ':'Тотал';
-      for(const over of [true,false]){
-        const key=over?'over':'under';
-        add(family,team?family+'_'+key:key,n,prefix+(over?' больше ':' меньше ')+lineText(n),
-          (h,g)=>over?stat(h,g)>n:stat(h,g)<n,market?.[key]);
-      }
-    }
-  }
-  if(!hockey&&(!a||!b)){
-    add('btts','yes',null,'Обе забьют · да',(h,g)=>h>0&&g>0,calibrated?.btts?.yes);
-    add('btts','no',null,'Обе забьют · нет',(h,g)=>!h||!g,calibrated?.btts?.no);
-  }
-  for(const {family,name,line,over,probability} of statMarkets(e)){
-    add(family,family+(over?'_over':'_under'),line,
-      name+(over?' · больше ':' · меньше ')+lineText(line),null,probability);
-  }
-  // Score compatibility only exists for outcomes defined on the goal grid.
-  const pairs=[];
-  for(let i=0;i<options.length;i++)for(const other of options.slice(i+1)){
-    const first=options[i];
-    if(first.family===other.family)continue;
-    let conflict=0;
-    if(first.test&&other.test){
-      const joint=chance((h,g)=>first.test(h,g)&&other.test(h,g));
-      if(joint<=0)continue;
-      conflict=Math.max(0,first.gridChance*other.gridChance-joint);
-    }
-    const items=[first,other];
-    const likely=items.filter(o=>o.probability>=.50);
-    const target=likely.filter(o=>o.dec>1.5);
-    const rank=10*likely.length+3*target.length+first.score+other.score-1.6*conflict;
-    pairs.push({items,rank});
-  }
-  const best=pairs.sort((a,b)=>b.rank-a.rank)[0];
-  return best?best.items.sort((a,b)=>b.probability-a.probability):[];
+function pickRows(e,picks){
+ return picks.map((p,i)=>{
+   const decimal=p.dec.toFixed(2).replace('.',',');
+   const label=p.label.replace(/\{(home|away)\}/g,(_,side)=>e[side].name);
+   const source=p.estimated?'Расчётный коэффициент':'Коэффициент букмекера';
+   return `<section class="panel pick enter" style="--n:${i+1}"><b>${esc(label)}</b><strong aria-label="${source} ${decimal}" title="${source}">${p.estimated?'≈ ':''}${decimal}</strong></section>`;
+ }).join('');
 }
 function pickList(e){
  if(e.snapshot)return '<button class="primary" data-do="jump">Открыть дату матча в расписании</button>';
- return predictions(e).map((p,i)=>{
-   const decimal=p.dec.toFixed(2).replace('.',',');
-   const source=p.estimated?'Расчётный коэффициент':'Коэффициент букмекера';
-   return `<section class="panel pick enter" style="--n:${i+1}"><b>${esc(p.label)}</b><strong aria-label="${source} ${decimal}" title="${source}">${p.estimated?'≈ ':''}${decimal}</strong></section>`;
- }).join('');
+ const access=currentAccess(e),report=access?.report;
+ if(access?.status==='open'&&report?.picks?.length===2&&!!report.live===!!e.live)
+   return pickRows(e,report.picks);
+ return lockedPicks(e,access?.status==='open'?{status:'unavailable'}:access);
 }
 function detail(e){
 
   return `<div class="heading row">${btn('back','Назад','back')}<h2>Прогноз на матч</h2><span class="spacer"></span></div>
     ${card(e,true,true)}
     <p class="sub">${fmt(e.day)} · ${timeOf(e)} · Основное время</p>
-    <div id="picks">${pickList(e)}</div>`;
+    <div id="picks" aria-live="polite">${pickList(e)}</div>`;
 }
 function render(still=false){
   document.body.classList.toggle('forecast',!!state.match);
@@ -2859,7 +2674,7 @@ async function scoreboard(league,key,signal,range,automatic){
           if(t.logo===t.altLogo)t.altLogo=t.logo.replace('/500/','/500-dark/');
         }
         if(item){
-          item.prices=prices(comp,item);
+
           item.feedDay=range;
           item.competitionId=raw.uid?.match(/~l:(\d+)/)?.[1];
         }
@@ -2944,7 +2759,7 @@ async function refresh(silent=false,automatic=false){
     for(const row of batches.flat().sort((a,b)=>Number(b.id.startsWith('soccer/all:'))-Number(a.id.startsWith('soccer/all:')))){
       const old=merged.get(id(row));
       if(old?.live&&!row.live)continue;
-      if(old?.live===row.live&&!row.prices.length&&old.feedDay===row.feedDay)row.prices=old.prices;
+
       merged.set(id(row),row);
     }
     weekly=[...merged.values()].filter(e=>e.live||e.day>=start&&e.day<=shift(start,6)&&Date.parse(e.date)>Date.now());
@@ -2974,7 +2789,7 @@ async function refresh(silent=false,automatic=false){
       $('loading')?.remove();presentGift();
       if(!automatic||state.tab<2||state.match)render(true);
       if(!silent)enterRows($('fixtures'));
-      if(state.match)enrich(state.match);
+      if(state.match)readForecast(state.match);
       if(sheet.open&&$('apply'))updateCount();
     }
   }
@@ -3039,7 +2854,7 @@ function openMatch(e){
   lastScroll=scrollY;
   {
     state.match=e;state.sub=0;
-    render();enrich(e);
+    state.activeForecast=null;render();readForecast(e);
     if(!reduced.matches&&app.animate)app.animate([{transform:'translateY(80vh)',opacity:.3},{transform:'translateY(0)',opacity:1}],{duration:500,easing:'cubic-bezier(.18,1.05,.32,1)'});
     scrollTo(0,0);
     $('app').querySelector('[data-do=back]').focus({preventScroll:true});
@@ -3154,6 +2969,8 @@ document.addEventListener('click',ev=>{
     notify(tg?.initData?'Дождитесь загрузки профиля или повторите вход':'Откройте приложение в Telegram');return;
   }
   switch(act){
+    case 'unlock':readForecast(state.match,true);break;
+    case 'checkForecast':readForecast(state.match);break;
     case 'sync':if(tg?.Serverless?.call&&tg.initData)syncProfile();else location.reload();break;
     case 'history':showHistory(+v);break;
     case 'play':chooseClub();break;
@@ -3305,7 +3122,7 @@ else if(location.protocol!=='file:'&&/tgWebApp/.test(location.hash+location.sear
 }
 function autoRefresh(){
   if(!ready||document.hidden||state.busy||sheet.open||navigator.onLine===false)return;
-  loadLeague();
+
   if(state.tab!==3||state.match)refresh(true,true);
 }
 setInterval(autoRefresh,30000);
@@ -3314,7 +3131,7 @@ document.addEventListener('visibilitychange',autoRefresh);
 document.documentElement.dataset.theme=state.theme;
 splash(0);winter();
 async function boot(){
-loadLeague();
+
 try{
   const memo=JSON.parse(sessionStorage.getItem('ap-week-v5')||'null');
   if(memo?.start===today()&&Date.now()-memo.at<60000&&Array.isArray(memo.events)){
