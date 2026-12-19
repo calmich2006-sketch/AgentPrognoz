@@ -19,7 +19,16 @@ test('pre-match projections never leak into live or rescheduled games', () => {
   for(const [rawId,row] of Object.entries(snapshot.events)){
     const fixture={rawId,kind:'football',date:row.kick,home:{name:row.home},away:{name:row.away},prices:[]};
     const view=api.pickList(fixture);
-    assert.equal(view.match(/Модель ·/g)?.length,2);
+    assert.equal(view.match(/Честный кэф\./g)?.length,2);
+    assert.match(view,/Модель АПЛ/);
+    assert.match(view,/outcomeBar/);
+    for(const entry of [{...fixture,live:true,displayClock:'42'},{...fixture,kind:'hockey'},{...fixture,rawId:'other'}]){
+      const basic=api.pickList(entry);
+      assert.match(basic,/Вероятности/);
+      assert.match(basic,/Базов/);
+      assert.doesNotMatch(basic,/Модель АПЛ|NaN|Infinity|undefined/);
+      assert.equal(basic.match(/Честный кэф\./g)?.length,2);
+    }
     assert.match(view,/Обе забьют/);
     assert.doesNotMatch(view,/NaN|Infinity|undefined/);
     assert.equal(api.leagueMarkets({...fixture,live:true}),null);
