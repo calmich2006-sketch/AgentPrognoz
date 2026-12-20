@@ -66,14 +66,26 @@ test('final data contains no retrospective predictions',()=>{
  assert.ok(!JSON.stringify(rows).includes('picks'));
 });
 
-test('daily percentage excludes pending legs and post-kickoff submissions',()=>{
+test('the daily tally follows card colours, with one vote per game independent of ownership',()=>{
  const html=readFileSync('public/index.html','utf8');
  new Function(html.split('<script>').at(-1).split('</script>')[0]);
- const day='20261219',base={day,made:1,firstKick:2,secondKick:3,a:1,b:1};
  const body=html.slice(html.indexOf('const settled=new Map()'),html.indexOf('const inProgress='));
- const stats=new Function('rows','day',body+';dailySlips=rows;return dayStats(day)')(
-   [base,{...base,b:0},{...base,b:null},{...base,made:2},{...base,day:'20261218'}],day);
- assert.equal(stats.percent,'50%');assert.equal(stats.count,2);assert.equal(stats.pending,1);
+ const {settled,resultOf,dayStats,resultKey}=new Function('forecastKey','localDateKey',body+';return {settled,resultOf,dayStats,resultKey}')(
+   e=>e.kind+':'+e.rawId,t=>new Date(t).toISOString().slice(0,10));
+ const cards=n=>game.competitors.map(t=>({team:{id:t.id},statistics:[{name:'yellowCards',displayValue:String(n)}]}));
+ const win={...goals,key:'away'};
+ const checks=[[goals,card,2,1],[win,card,1,1],[win,card,2,1],[goals,card,1,0],[goals,card,null,null]];
+ for(const [i,[one,two,n,expected]] of checks.entries()){
+   const e={kind:'football',rawId:i,date:'2026-12-19T12:00Z',completed:true};
+   const v=outcome({...report,picks:[one,two]},'football',game,n===null?[]:cards(n));
+   settled.set(resultKey(e),v);settled.set(resultKey(e),v);
+   assert.equal(resultOf(e),expected);
+   assert.equal(resultOf({...e,live:true}),undefined);
+ }
+ settled.set('hockey:99@'+Date.parse('2026-12-18T18:00Z'),1);
+ assert.deepEqual(dayStats('2026-12-19'),{wins:3,count:4,pending:1,percent:'75%'});
+ assert.equal(dayStats('2026-12-20').percent,'—');
+ assert.equal(dayStats('2026-12-18').percent,'100%');
 });
 
 import {schedule,khlHeader} from '../tgcloud/lib/khl.js';

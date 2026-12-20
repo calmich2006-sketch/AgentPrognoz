@@ -169,13 +169,9 @@ export default async function (input, ctx) {
   if (action==='results'){
     const rows=await db.all('SELECT key,kick,verdict FROM archive WHERE made<kick AND kick BETWEEN :from AND :now',
       {':from':now-3*86400000,':now':now});
-    const slips=await db.all(`SELECT key,day,made,firstKey,secondKey,firstKick,secondKick,a,b,legA,legB FROM slips
-      WHERE made<firstKick AND made<secondKick AND made>:from ORDER BY made,key`,{':from':now-3*86400000});
     let khl;
     try{khl=await cache.get('khl')}catch{}
-    return {authenticated:true,user,results:rows,khl,slips:slips.map(({legA,legB,...row})=>({
-      ...row,labels:[legA,legB].map((leg,i)=>(i?row.b:row.a)==null?null:JSON.parse(leg).picks[0].label)
-    }))};
+    return {authenticated:true,user,results:rows,khl};
   }
   if (action === 'forecast') return forecast(input,user,owner,now);
   if (action === 'load') {

@@ -212,37 +212,15 @@ test('global results require neither an unlock nor a pass and contain no private
  }
 });
 
-import {freeze,gradeSlips,moscowDay} from '../tgcloud/lib/slips.js';
-import {confirmedResult} from '../tgcloud/lib/results.js';
-
-test('immutable doubles: pre-kickoff only, no duplicate fixtures, no recovery on second pick',async()=>{
- const original=Date.now;
- const now=epoch;
- Date.now=()=>now;
- try{
-  for(let i=0;i<7;i++){
-   const kick=now+(i===5?-1:3600000)+1000*i;
-   const picks=[{family:'result',key:'home',label:'П1',dec:1.55,probability:.64,score:.64},
-      {family:'result',key:'away',label:'П2',dec:1.65,probability:.60,score:.60}];
-   const report={home:'1',away:'2',kick,picks,evidence:i!==4};
-   sqlite.prepare('INSERT INTO archive(key,kick,made,report) VALUES (?,?,?,?)').run(
-     'football:leg'+i,kick,i===6?kick:now-1,JSON.stringify(report));
-  }
-  await Promise.all([freeze(db),freeze(db)]);
-  const rows=sqlite.prepare('SELECT * FROM slips').all();
-  assert.equal(rows.length,2);
-  assert.equal(new Set(rows.flatMap(r=>[r.firstKey,r.secondKey])).size,4);
-  const x=rows[0];
-  assert.ok(x.made<x.firstKick&&x.made<x.secondKick);
-  assert.equal(JSON.parse(x.legA).picks.length,1);
-  assert.equal(moscowDay(Date.parse('2026-12-19T21:00:00Z')),'20261220');
-  const before=await call(a,{action:'results'});
-  assert.deepEqual(before.slips[0].labels,[null,null]);
-  assert.ok(!JSON.stringify(before.slips).includes('П1'));
-  const check=()=>sqlite.prepare('SELECT a,b FROM slips WHERE key=?').get(x.key);
-  await gradeSlips(db,now+7200000,r=>r.key===x.firstKey?confirmedResult(r,[x.firstKick,['1','2'],[0,1]]):null);
-  assert.deepEqual({...check()},{a:0,b:null});
-  await gradeSlips(db,now+7200000,r=>confirmedResult(r,[r.kick,['1','2'],[1,0]]));
-  assert.deepEqual({...check()},{a:0,b:1});
- }finally{Date.now=original}
+test('results exclude backdated predictions and keep ungraded fixtures separate',async()=>{
+ const kick=epoch-900000;
+ for(const [key,made,v] of [['late',kick,1],['pending',kick-1,null],['early',kick-1,0]]){
+   sqlite.prepare('INSERT INTO archive(key,kick,made,report,verdict) VALUES(?,?,?,?,?)').run(key,kick,made,'{}',v);
+ }
+ const response=await call(a,{action:'results'});
+ assert.ok(!('slips' in response));
+ const byKey=new Map(response.results.map(r=>[r.key,r.verdict]));
+ assert.equal(byKey.has('late'),false);
+ assert.equal(byKey.get('pending'),null);
+ assert.equal(byKey.get('early'),0);
 });

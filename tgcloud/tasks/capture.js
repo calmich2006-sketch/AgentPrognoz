@@ -1,6 +1,5 @@
 import {cache,db,fetch,tasks} from 'sdk';
 import {freshKhl} from '../lib/khl.js';
-import {refreshSlips,gradeSlips} from '../lib/slips.js';
 import {leagues,finals,khl} from '../lib/snapshots.js';
 import {fromSummary} from '../lib/match.js';
 import {publish} from '../lib/records.js';
@@ -65,7 +64,6 @@ async function collect(kind,day,slug){
       {':key':key,':kick':saved.kick,':made':item.updated,':report':JSON.stringify(saved)});
     index.set(key,{kick:saved.kick,verdict:null});
   }
-  await checkLegs(kind,events);
   const games=(events||[]).filter(event=>{
     const c=event.competitions?.[0],status=c?.status||event.status;
     if(!c?.competitors?.length||!status)return false;
@@ -81,35 +79,10 @@ async function collect(kind,day,slug){
   await tasks.enqueue('capture',{kind,prefix,offset:0,size:games.length});
 }
 
-// An archive card can win on its other pick. Check selected legs independently.
-async function checkLegs(kind,events){
-  const final=new Map();
-  for(const event of events){
-    const c=event.competitions?.[0];
-    if((c?.status||event.status)?.type?.completed)
-      final.set(kind+':'+event.id,{...c,status:c.status||event.status,date:c.date||event.date});
-  }
-  if(!final.size)return;
-  await gradeSlips(db,Date.now(),async row=>{
-    const comp=final.get(row.key);
-    if(!comp||Date.parse(comp.date)!==row.kick)return null;
-    const report=JSON.parse(row.report),v=outcome(report,kind,comp);
-    if(v!==null||!['corners','yellow','sot'].includes(report.picks[0].family))return v;
-    try{
-      const id=row.key.split(':')[1],r=await fetch(root+paths.football+'/summary?event='+id);
-      if(r.ok){
-        const data=await r.json();
-        if(String(data.header?.id)===id)return outcome(report,kind,comp,data.boxscore?.teams);
-      }
-    }catch{}
-    return null;
-  });
-}
 async function collectKhl(){
   const prev=await cache.get('khl');
   const current=await freshKhl(fetch,prev?.created===khl.created?prev:khl);
   await cache.set('khl',current,{ttl:3600});
-  await checkLegs('hockey',current.rows);
   const now=Date.now();
   const existing=await db.all('SELECT key,kick,verdict FROM archive WHERE key LIKE :prefix AND kick>:from',
     {':prefix':'hockey:98%',':from':now-4*86400000});
@@ -175,13 +148,11 @@ export default async function(input){
     for(let i=Math.floor(now/600000)%12;i<leagues.length;i+=12)
       await tasks.enqueue('capture',{kind:'football',slug:leagues[i],day:dates});
     await tasks.enqueue('capture',{kind:'khl'});
-    await tasks.enqueue('capture',{kind:'slips'});
     await confirmPending(now);
     return;
   }
   const {kind,day,prefix,offset,size}=input;
   if(kind==='khl')return collectKhl();
-  if(kind==='slips')return refreshSlips(db,Date.now(),finals);
   if(!prefix)return collect(kind,day,input.slug);
   if(offset+chunk<size)await tasks.enqueue('capture',{kind,prefix,offset:offset+chunk,size});
   for(const header of await cache.get(prefix+offset)||[]){

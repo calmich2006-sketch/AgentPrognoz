@@ -647,19 +647,14 @@ article:is(.hit,.miss){background-image:linear-gradient(105deg,color-mix(in srgb
 @media(prefers-reduced-motion:reduce){.promoRail,.promoDots button:after{transition:none}}
 .retryScores{display:flex;justify-content:center;gap:7px;margin:6px auto;font-size:13px}
 #picks .archiveNote p{line-height:1.55;margin:9px auto}
-#picks .archiveNote b,.slipLog b{color:var(--fg)}
+#picks .archiveNote b{color:var(--fg)}
  .points span,.pack .name,.wallet b{display:flex;align-items:center;gap:9px}
 .points svg,.wallet svg,.pack svg{color:var(--accent);height:23px;width:23px;flex-shrink:0}
 .miniBalance b,.points strong,.dayResult strong,.voice time{font-variant-numeric:tabular-nums}
 .miniBalance svg{width:20px;height:20px}
 .giftCoin{border-radius:11px;width:61px;height:43px;mask:radial-gradient(circle at 0 50%,transparent 5px,black 6px) left/51% 100% no-repeat,radial-gradient(circle at 100% 50%,transparent 5px,black 6px) right/51% 100% no-repeat}
-.slipLog{border-radius:18px;background:var(--card);padding:14px 16px;margin:10px 0 18px;font-size:13px;line-height:1.55}
-.slipLog summary{font-weight:700;cursor:pointer}
-.slipLog section{margin-top:12px;border-top:1px solid #9993;padding-top:10px}
-.slipLog section>div{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.slipLog small{display:block;color:var(--accent);font-size:12px}.slipLog .won{color:#2ab980}.slipLog .lost{color:#f35d66}
 @media(prefers-reduced-motion:no-preference){
- .slipLog[open] section,.dayResult,#picks .pick.enter{animation:softOpen .31s cubic-bezier(.2,.8,.2,1) both}
+ .dayResult,#picks .pick.enter{animation:softOpen .31s cubic-bezier(.2,.8,.2,1) both}
  .still .dayResult,.still #picks .pick.enter{animation:none}
  .miniBalance,.pack,.option,.competition,.voice,.dayBuy{transition:background-color .22s ease,color .22s ease,box-shadow .24s ease}
  @keyframes softOpen{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
@@ -1954,11 +1949,11 @@ let promoIndex=0,promoTimer,promoTouch;
 const promoDelay=6000;
 function banners(){
  const day=shift(today(),-1),summary=dayStats(day);
- const totals=summary,caption='Экспрессы за вчера';
+ const totals=summary,caption='Матчи за вчера';
  const logo=mark.replaceAll('metal','promoMetal');
  const items=[
   ['dayShop',logo+'Агент Прогноз','Весь игровой день<br>за 200 билетов','Выбрать день'],
-  ['recap',caption,totals.count?totals.percent+'<small>Сыграло '+totals.wins+' из '+totals.count+'</small>':fmt(day)+'<small>'+(summary.pending?'Ждём результаты':resultsAt?'Нет экспрессов':'Сверяем итоги')+'</small>','К результатам'],
+  ['recap',caption,totals.count?totals.percent+'<small>Зашло '+totals.wins+' из '+totals.count+'</small>':fmt(day)+'<small>'+(summary.pending?'Ждём результаты':resultsAt?'Нет оценённых матчей':'Сверяем итоги')+'</small>','К результатам'],
   ['play',icon('trophy')+'Игры','Серия<br>пенальти','Сыграть'],
   ['promoExpress',icon('star')+'Избранное','Собери свой<br>экспресс','Выбрать исходы']
  ];
@@ -2788,12 +2783,17 @@ function profile(){
 const settled=new Map();
 const resultKey=e=>forecastKey(e)+'@'+Date.parse(e.date);
 const resultOf=e=>e.completed&&!e.live&&!e.snapshot?settled.get(resultKey(e)):undefined;
-let dailySlips=[];
+// Same archive verdict as the match colour. Count a fixture once, including
+// when a partial schedule refresh omits a match the server already graded.
 function dayStats(day){
- const rows=dailySlips.filter(r=>r.day===day&&r.made<r.firstKick&&r.made<r.secondKick);
- const done=rows.filter(r=>[0,1].includes(r.a)&&[0,1].includes(r.b));
- const wins=done.filter(r=>r.a===1&&r.b===1).length,count=done.length;
- return {rows,wins,count,pending:rows.length-count,percent:count?Math.round(100*wins/count)+'%':'—'};
+ let wins=0,count=0,pending=0;
+ for(const [key,verdict] of settled){
+  const kick=Number(key.slice(key.lastIndexOf('@')+1));
+  if(!Number.isFinite(kick)||localDateKey(kick)!==day)continue;
+  if(verdict===null){pending++;continue}
+  if(verdict===1||verdict===0){count++;wins+=verdict}
+ }
+ return {wins,count,pending,percent:count?Math.round(100*wins/count)+'%':'—'};
 }
 function verdictText(e){
  const result=resultOf(e);
@@ -2810,22 +2810,12 @@ function available(day){
 }
 function dayBanner(){
  if(state.all||(state.day>=today()&&state.tab!==1))return '';
- const {rows,wins,count,pending,percent}=dayStats(state.day);
+ const {wins,count,pending,percent}=dayStats(state.day);
  let html='';
  if(state.day<today()){
-   const info=count?'Прошли оба исхода · МСК':pending?'Ждём итогов обоих матчей':resultsAt?'До начала игр экспрессов не было':loadingResults?'Сверяем результаты…':'Результаты пока недоступны';
-   html=`<div class="dayResult"><div><b>Экспрессы · ${fmt(state.day)}</b><small>${info}</small></div>
+   const info=count?'Зашёл хотя бы один из двух прогнозов':pending?'Ждём подтверждения результатов':resultsAt?'Нет оценённых матчей':loadingResults?'Сверяем результаты…':'Результаты пока недоступны';
+   html=`<div class="dayResult"><div><b>Матчи · ${fmt(state.day)}</b><small>${info}</small></div>
     <strong>${percent}<small>${count?wins+' из '+count:''}</small></strong></div>`;
-   if(rows.length){
-     const names=(key,label)=>{
-       const e=weekly.find(e=>forecastKey(e)===key);
-       return e?esc(e.home.name+' — '+e.away.name)+(label?'<small>'+esc(label.replace(/\{(home|away)\}/g,(_,side)=>e[side].name))+'</small>':''):'Матч №'+esc(key.split(':')[1]);
-     };
-     const stamp=t=>new Date(t+10800000).toISOString().slice(11,16);
-     html+=`<details class="slipLog"><summary>Состав экспрессов · ${rows.length}</summary>${rows.map((r,i)=>
-       `<section><b>№ ${i+1} · составлен в ${stamp(r.made)} МСК</b>${[[r.firstKey,r.firstKick,r.a],[r.secondKey,r.secondKick,r.b]].map(([key,kick,v],j)=>
-        `<div><span>${stamp(kick)} · ${names(key,r.labels?.[j])}</span><b class="${v===1?'won':v===0?'lost':''}">${v===1?'✓':v===0?'×':'…'}</b></div>`).join('')}</section>`).join('')}</details>`;
-   }
    if(pending||!resultsAt)html+=`<button class="action retryScores" data-do="retryScores">${pending?'Ожидают результата · '+pending:'Обновить'} ${icon('refresh')}</button>`;
    return html;
  }
@@ -2843,8 +2833,7 @@ async function loadResults(force=false){
  if(!account||loadingResults||!force&&Date.now()-resultsAt<60000)return;
  loadingResults=true;
  try{
-  const {results,slips=[],khl}=await requestProfile({action:'results'});
-  dailySlips=slips;
+  const {results,khl}=await requestProfile({action:'results'});
   if(khl?.rows?.length)mergeKhl(khl);
   const next=new Map();
   for(const row of results){
@@ -3242,7 +3231,6 @@ function render(still=false){
       }
       incoming.remove();
     }
-    if(root.querySelector('.slipLog')?.open&&next.querySelector('.slipLog'))next.querySelector('.slipLog').open=true;
     while(root.lastChild!==root.querySelector('.controls'))root.lastChild.remove();
   }else root.innerHTML='';
   for(const img of next.querySelectorAll('.crest img')){
