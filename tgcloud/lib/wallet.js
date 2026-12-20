@@ -1,8 +1,9 @@
 // One fixed opening credit per account, including pre-existing accounts.
 // All entries in this expression are server-owned. Never increment on login.
 const openingCredit=100;
-export const demoPacks=[50,100,200,500,1000];
+export const packs=[{tickets:100,stars:50},{tickets:200,stars:100},{tickets:500,stars:150},{tickets:1000,stars:200}];
 export const balanceSQL=`(${openingCredit}
+  + COALESCE((SELECT sum(tickets) FROM invoices WHERE owner=:id AND charge IS NOT NULL AND refunded IS NULL),0)
   + COALESCE((SELECT points FROM rewards WHERE owner=:id),0)
   + COALESCE((SELECT sum(delta) FROM games WHERE owner=:id AND finished IS NOT NULL),0)
   + COALESCE((SELECT sum(delta) FROM operations WHERE owner=:id),0)
@@ -10,7 +11,7 @@ export const balanceSQL=`(${openingCredit}
 
 // The Mini App and the chat share one idempotent wallet ledger.
 export async function postOperation(db,id,key,delta,now,begins=0,ends=0){
-  if(delta>0&&!demoPacks.includes(delta))throw Error('Unknown pack');
+  if(delta!==-400)throw Error('Invalid day price');
   const owner={':id':id};
   const args={...owner,':key':key,':delta':delta,':start':begins,':end':ends,':now':now};
   const changed=await db.run(`INSERT INTO operations(key,owner,delta,begins,ends,added)

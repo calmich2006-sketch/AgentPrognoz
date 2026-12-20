@@ -114,11 +114,23 @@ function predictions(e,leagueData,statData){
   const calibrated=leagueMarkets(e,leagueData);
   // Apply the three-way prior to the score grid, including derived handicaps.
   const sides=['home','draw','away'];
-  const complete=quotes.map(o=>sides.map(key=>quotes.find(q=>q.book===o.book&&q.key===key)))
-    .find(set=>set.every(q=>q&&Number.isFinite(q.dec)&&q.dec>1));
+  // One margin-free vote per bookmaker. The median dampens outliers
+  // and makes the prior independent of the order of the feed.
+  function median(xs){
+    const v=[...xs].sort((a,b)=>a-b),mid=Math.floor(v.length/2);
+    return v.length%2?v[mid]:(v[mid-1]+v[mid])/2;
+  }
+  const books=new Set(quotes.map(o=>o.book));
+  const fair=[];
+  for(const book of books){
+    const line=sides.map(key=>quotes.find(q=>q.book===book&&q.key===key&&q.dec>1&&Number.isFinite(q.dec)));
+    if(line.some(q=>!q))continue;
+    const raw=line.map(q=>1/q.dec),sum=raw.reduce((x,y)=>x+y,0);
+    if(sum>=.95&&sum<=1.25)fair.push(raw.map(v=>v/sum));
+  }
   const prior=calibrated?.['1x2'];
-  if(prior||complete){
-    const inverse=prior?sides.map(k=>prior[k]):complete.map(q=>1/q.dec);
+  if(prior||fair.length){
+    const inverse=prior?sides.map(k=>prior[k]):sides.map((_,i)=>median(fair.map(row=>row[i])));
     const norm=inverse.reduce((s,v)=>s+v,0);
     const group=c=>c.h>c.g?0:c.h===c.g?1:2;
     const mass=[0,0,0];
@@ -141,17 +153,17 @@ function predictions(e,leagueData,statData){
         if(!other)continue;
         const mass=1/q.dec+1/other.dec;
         if(!(mass>=.95&&mass<=1.25))continue;
-        const prices=lines.get(q.line)||[];
-        prices.push(1/q.dec/mass);
+        const prices=lines.get(q.line)||new Map();
+        prices.set(q.book,1/q.dec/mass);
         lines.set(q.line,prices);
       }
-      const main=[...lines].sort((a,b)=>b[1].length-a[1].length)[0];
+      const main=[...lines].sort((a,b)=>b[1].size-a[1].size||a[0]-b[0])[0];
       if(!main)continue;
       const [line,values]=main;
       const yes=c=>spread?c.h-c.g+line>0:c.h+c.g>line;
       const p=grid.reduce((s,c)=>s+(yes(c)?c.p:0),0);
       if(!(p>0&&p<1))continue;
-      const market=values.reduce((s,v)=>s+v,0)/values.length;
+      const market=median([...values.values()]);
       const weight=calibrated ? .25 : .65;
       const adjusted=p+weight*(market-p);
       for(const c of grid)c.p*=yes(c)?adjusted/p:(1-adjusted)/(1-p);
@@ -255,12 +267,11 @@ function predictions(e,leagueData,statData){
     // Two goal totals in the same direction often describe the same
     // scenario. Prefer another comparably likely market, symmetrically.
     const repeated=first.test&&other.test&&first.direction&&first.direction===other.direction;
-    const rank=10*likely.length+3*target.length+first.score+other.score+.25*Math.min(first.score,other.score)-1.6*conflict-.35*redundancy-(repeated ? .09 : 0);
+    const rank=10*likely.length+3*target.length+first.score+other.score+.25*Math.min(first.score,other.score)-1.6*conflict-.62*redundancy-(repeated ? .10 : 0);
     pairs.push({items,rank});
   }
   const best=pairs.sort((a,b)=>b.rank-a.rank)[0];
   if(!best)return [];
-  const percent=p=>Math.round(p*100)+'%';
   const count=(n,forms)=>n+' '+forms[n%100>=11&&n%100<=14?2:n%10===1?0:n%10>=2&&n%10<=4?1:2];
   const noun=hockey?['шайба','шайбы','шайб']:['гол','гола','голов'];
   function venueContext(p){
@@ -270,73 +281,54 @@ function predictions(e,leagueData,statData){
     return 'В последних матчах «'+e.home.name+'» дома этот вариант сыграл в '+counts[0]+' случаев, а в выездных играх «'+e.away.name+'» — в '+counts[1]+'. ';
   }
   function explain(p){
-    const probabilityText=percent(p.probability);
-    const stat=statistics.find(s=>s.family===p.family&&s.line===p.line);
+    const stat=statistics.find(s=>s.family===p.family&&s.line===p.line&&s.over===(p.direction>0));
     if(stat){
       const names={yellow:['жёлтая карточка','жёлтые карточки','жёлтых карточек'],
         corners:['угловой','угловых','угловых'],sot:['удар в створ','удара в створ','ударов в створ']}[p.family];
       const target=stat.over?Math.ceil(p.line):Math.floor(p.line);
-      const rule=stat.over?'минимум ':'максимум ';
-      const [h,a]=stat.samples.map(games=>{
-        if(!Array.isArray(games)||games.length<3)return null;
-        const hits=games.filter(x=>(x>stat.line)===stat.over).length;
-        return {hits,total:games.length,ratio:hits/games.length,text:hits+' из '+games.length};
-      });
-      const amount=rule+count(target,names);
-      const baseline=percent(stat.baseline);
-      if(h&&a){
-        const trend=h.ratio>=.6&&a.ratio>=.6?'Обе серии поддерживают выбор. ':
-          Math.abs(h.ratio-a.ratio)>.3?'По командам картина разная, поэтому учитываю и среднюю по лиге — '+baseline+'. ':
-          'Для сравнения, базовая оценка по лиге — '+baseline+'. ';
-        const teams='команды «'+e.home.name+'»';
-        if(p.family==='corners')return 'Я бы ждал '+amount+'. В домашних играх '+teams+' такой тотал прошёл в '+h.text+' случаев, в гостевых у «'+e.away.name+'» — в '+a.text+'. '+trend+'Моя оценка — '+probabilityText+'.';
-        if(p.family==='yellow')return 'В '+h.text+' последних домашних матчей '+teams+' судья показал '+amount+'. В выездных встречах «'+e.away.name+'» такое было в '+a.text+' случаев. '+trend+'Даю этому варианту '+probabilityText+'.';
-        return 'Если сложить удары обеих команд, я жду '+amount+'. В последних матчах «'+e.home.name+'» дома это случилось в '+h.text+' случаев, у «'+e.away.name+'» в гостях — в '+a.text+'. Оцениваю шанс в '+probabilityText+'.';
-      }
-      return 'Мой ориентир — '+amount+' за матч. По лиге вероятность такого исхода — '+baseline+'. С учётом игры хозяев дома и гостей на выезде даю '+probabilityText+'.';
+      const samples=stat.samples.map(xs=>xs?.length>=3?xs.filter(x=>(x>p.line)===stat.over).length+' из '+xs.length:null);
+      const detail=samples.every(Boolean)?'Дома у «'+e.home.name+'» такой тотал прошёл в '+samples[0]+' матчей, на выезде у «'+e.away.name+'» — в '+samples[1]+'. ':
+        'По соперникам мало данных, поэтому я опираюсь прежде всего на статистику турнира. ';
+      const factor={yellow:'Если концовка будет напряжённой, тактические фолы могут быстро поднять тотал.',
+        corners:'При затяжном давлении через фланги даже заблокированные подачи могут принести несколько угловых подряд.',
+        sot:'Здесь важнее качество позиций. Дальние удары мимо ворот и блоки защитников в зачёт не идут.'};
+      return 'Мой ориентир на обе команды — '+(stat.over?'минимум ':'максимум ')+count(target,names)+'. '+detail+factor[p.family];
     }
-    const formText=venueContext(p);
-    const winHome=chance((h,g)=>h>g),winAway=chance((h,g)=>g>h);
-    const draw=chance((h,g)=>h===g);
-    const homeGoal=chance(h=>h>0),awayGoal=chance((h,g)=>g>0);
-    const recent=t=>/^[WDL]{3,5}$/.test(t.form||'')?t.form:null;
+    const form=venueContext(p);
+    const mean=f=>grid.reduce((sum,c)=>sum+f(c.h,c.g)*c.p,0);
+    const fmt=n=>n.toFixed(1).replace('.',',');
+    const h=mean(x=>x),a=mean((_,y)=>y);
+    const split='По ожидаемой результативности у хозяев '+fmt(h)+', у гостей '+fmt(a)+'. ';
     if(p.family==='result'){
-      if(p.key==='1X'||p.key==='X2'){
-        const home=p.key==='1X',team=home?e.home:e.away,form=recent(team);
-        const lead=form?'В последних играх команда «'+team.name+'» не проиграла в '+form.replace(/L/g,'').length+' из '+form.length+' случаев. ':'';
-        return (formText||lead)+'Я бы учёл и ничью. На неё приходится '+percent(draw)+', на победу '+(home?'хозяев':'гостей')+' — '+percent(home?winHome:winAway)+'. Вместе это около '+probabilityText+'.';
-      }
-      if(p.key==='12')return 'Я не стал бы выбирать победителя. Шанс победы хозяев — '+percent(winHome)+', гостей — '+percent(winAway)+'. В сумме даю '+probabilityText+' на то, что ничьей не будет.';
-      if(p.key==='draw')return 'На победу хозяев приходится '+percent(winHome)+', на победу гостей — '+percent(winAway)+'. Оставшиеся '+probabilityText+' — шанс ничьей в основное время.';
-      const home=p.key.startsWith('home'),side=home?'хозяев':'гостей',other=home?winAway:winHome;
+      const context=form||split;
+      if(p.key==='1X'||p.key==='X2')return context+'Я бы оставил '+(p.key==='1X'?'хозяевам':'гостям')+' запас на ничью. При равном счёте им не придётся рисковать ради победного гола, чтобы прогноз прошёл.';
+      if(p.key==='12')return context+'Вместо выбора стороны беру матч без ничьей. По расчёту победа одной из команд в основное время вероятнее равного счёта.';
+      if(p.key==='draw')return context+'Склоняюсь к ничьей. Главный риск — поздний гол, когда на ответ почти не останется времени.';
       if(p.key.endsWith('Spread')){
         const margin=Math.ceil(Math.abs(p.line));
-        const note=p.line>0?'Подойдёт даже ничья'+(margin>1?' или поражение с разницей до '+(margin-1)+' включительно':''):'Для прохода нужна победа с разницей минимум в '+margin;
-        return 'Оцениваю шанс победы '+side+' в '+percent(home?winHome:winAway)+'. '+note+'. С учётом форы получается '+probabilityText+'.';
+        return context+(p.line>0?'Фора страхует ничью'+(margin>1?' и поражение с разницей до '+(margin-1)+' включительно':'')+'.':
+          'Здесь мало просто выиграть. Нужен перевес как минимум в '+count(margin,noun)+'.');
       }
-      return (formText||'Шанс забить у '+side+' — '+percent(home?homeGoal:awayGoal)+', у соперника — '+percent(home?awayGoal:homeGoal)+'. ')+
-        'На победу '+side+' я даю '+probabilityText+', на победу соперника — '+percent(other)+'.';
+      const home=p.key==='home';
+      return context+((home?h-a:a-h)>.35?'В атаке я отдаю преимущество '+(home?'хозяевам':'гостям')+'. ':'Разрыв в ожидаемой результативности невелик. ')+
+        'Главный риск — если соперник забьёт первым и сможет сыграть от обороны.';
     }
     if(p.family==='btts'){
-      if(formText)return formText+'Шанс забить у хозяев — '+percent(homeGoal)+', у гостей — '+percent(awayGoal)+'. Моя оценка для этого исхода — '+probabilityText+'.';
-      const weaker=homeGoal<awayGoal?'хозяева':'гости';
-      if(p.key==='no')return 'Главный вопрос для меня — забьют ли '+weaker+'. По расчёту шанс, что они останутся без гола, — '+percent(1-Math.min(homeGoal,awayGoal))+'. Если учесть и возможность сухого матча у другой команды, получится '+probabilityText+'.';
-      return 'Мне нравится этот вариант, потому что обе атаки имеют хорошие шансы отличиться. У хозяев это '+percent(homeGoal)+', у гостей — '+percent(awayGoal)+'. Вероятность, что забьют обе команды, оцениваю в '+probabilityText+'.';
+      const weak=h<a?'хозяева':'гости';
+      return (form||split)+(p.key==='yes'?'Жду ответа после первого гола. Отстающей команде придётся идти вперёд, а для прохода достаточно и 1:1.':
+        'Вопрос в том, забьют ли '+weak+'. Им сложнее создать перевес в атаке. Даже при нескольких голах соперника сухой матч нас устроит.');
     }
     const over=p.direction>0,limit=over?Math.ceil(p.line):Math.floor(p.line);
     const total=p.family==='total',home=p.family==='home';
     const side=total?'на обе команды':home?'у хозяев':'у гостей';
-    const target=limit===0?(total?'Здесь нужна нулевая ничья':home?'Думаю, хозяева не забьют':'Думаю, гости не забьют'):'Мой ориентир — '+(over?'минимум ':'максимум ')+count(limit,noun)+' '+side;
-    const n=(h,g)=>total?h+g:home?h:g;
-    const border=chance((h,g)=>n(h,g)===limit);
-    const average=grid.reduce((sum,c)=>sum+n(c.h,c.g)*c.p,0);
-    const unit=hockey?'шайбы':'гола';
-    const detail=formText||('Средняя ожидаемая результативность '+(total?'обеих команд':home?'хозяев':'гостей')+' — '+average.toFixed(1).replace('.',',')+' '+unit+'. ');
-    const edge=limit===0?'Даже одно попадание в ворота изменит исход. ':
-      'В '+percent(border)+' сценариев получается ровно '+count(limit,noun)+'. '+(over?'Если забьют меньше, этого уже не хватит. ':'Если забьют больше, прогноз не пройдёт. ');
-    return target+'. '+detail+edge+'Шанс прохода оцениваю в '+probabilityText+'.';
+    const average=total?h+a:home?h:a;
+    const goal=(over?'Минимум ':'Максимум ')+count(limit,noun)+' '+side;
+    const risk=over?(hockey?'Удаления могут ускорить игру и дать больше бросков с близкой дистанции.':'Ранний гол поможет этому сценарию. Отстающим придётся раскрыться.'):
+      (hockey?'Главная угроза — игра без вратаря в концовке.':'Самый опасный сценарий — быстрый обмен голами, после которого игра раскроется.');
+    return (limit?goal:total?'Жду нулевой ничьей':home?'Жду сухого матча гостей':'Жду сухого матча хозяев')+'. '+
+      (form||'Ориентир по результативности '+side+' — '+fmt(average)+'. ')+risk;
   }
-  const sparse=!history&&!model.hasForm&&!e.rates?.length&&!quotes.length&&!calibrated;
+  const sparse=!(history?.[e.home.id]?.[0]?.length>=3&&history?.[e.away.id]?.[1]?.length>=3)&&!model.hasForm&&!e.rates?.length&&!quotes.length&&!calibrated;
   return best.items.sort((a,b)=>b.probability-a.probability).map(p=>({...p,reason:explain(p)+
     (sparse&&p.test?' Свежих данных о командах мало, поэтому уверенность ограничена. ':'')}));
 

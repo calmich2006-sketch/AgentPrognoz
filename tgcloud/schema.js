@@ -77,3 +77,17 @@ export const slips = table('slips', {
   a: integer('a'),
   b: integer('b')
 }, t => ({ byDay: index('slips_day').on(t.day) }));
+
+// A paid invoice is itself the wallet entry. No second balance write is needed.
+export const invoices = table('invoices', {
+  key: text('key').primaryKey(),
+  owner: integer('owner').notNull(),
+  tickets: integer('tickets').notNull(),
+  stars: integer('stars').notNull(),
+  created: integer('created').notNull(),
+  checkout: text('checkout'),
+  charge: text('charge').unique(),
+  paid: integer('paid'),
+  refunded: integer('refunded'),
+  support: integer('support')
+}, t => ({ byOwner: index('invoice_owner').on(t.owner,t.created) }));

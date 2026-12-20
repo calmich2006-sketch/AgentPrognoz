@@ -1,4 +1,5 @@
 // Run after downloading the daily snapshots and before pushing to Telegram.
+import { updateEsports } from './esports.mjs';
 import { updateKhl } from './khl.mjs';
 import { collectRecap } from './recap.mjs';
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -16,7 +17,7 @@ if(leagues.length<50||leagues.some(s=>!/^[a-z0-9._-]+$/.test(s)))throw Error('Sc
 modules.push('export const leagues='+JSON.stringify(leagues)+';\n');
 const finals={};
 if(process.argv.includes('--deploy')){
-  await Promise.all([updateKhl(),collectRecap(leagues,Date.now(),finals)]);
+  await Promise.all([updateEsports(),updateKhl(),collectRecap(leagues,Date.now(),finals)]);
   for(const name of ['epl','stats'])unlinkSync('public/'+name+'.json');
 }
 modules.push('export const khl='+readFileSync('public/khl.json','utf8')+';\n');

@@ -1,3 +1,4 @@
+import {collectDay,matchDay} from '../lib/esports.js';
 import {cache,db,fetch,tasks} from 'sdk';
 import {freshKhl} from '../lib/khl.js';
 import {leagues,finals,khl} from '../lib/snapshots.js';
@@ -148,10 +149,16 @@ export default async function(input){
     for(let i=Math.floor(now/600000)%12;i<leagues.length;i+=12)
       await tasks.enqueue('capture',{kind:'football',slug:leagues[i],day:dates});
     await tasks.enqueue('capture',{kind:'khl'});
+    for(const i of [-1,0,1])await tasks.enqueue('capture',{kind:'esports',day:matchDay(now,i)});
     await confirmPending(now);
     return;
   }
   const {kind,day,prefix,offset,size}=input;
+  if(kind==='esports'){
+    const feed=await collectDay(fetch,day,Date.now());
+    await cache.set('cyber:'+day,feed,{ttl:3600});
+    return;
+  }
   if(kind==='khl')return collectKhl();
   if(!prefix)return collect(kind,day,input.slug);
   if(offset+chunk<size)await tasks.enqueue('capture',{kind,prefix,offset:offset+chunk,size});

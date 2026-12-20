@@ -134,7 +134,7 @@ test('venue examples count each side separately and narration omits prices',()=>
  const text=picks.find(p=>p.family==='corners').reason;
  assert.match(text,/3 из 5/);
  assert.match(text,/2 из 3/);
- assert.match(text,/66%/);
+ assert.doesNotMatch(text,/%/);
  assert.doesNotMatch(text,/коэффициент/i);
  const html=api.pickList(game);
  assert.doesNotMatch(html.match(/data-speech="[^"]+"/g).join(' '),/%|коэффициент/i);
@@ -147,4 +147,13 @@ test('express separates return from net and rejects invalid stakes and prices',(
  for(const invalid of ['0','-1','','1e6','0.005','NaN'])assert.equal(calc(invalid,picks),null);
  assert.equal(calc('50',[picks[0]]),null);
  assert.equal(calc('50',[picks[0],{dec:NaN}]),null);
+});
+
+test('multi-book consensus is independent of source order and resists a single outlier',()=>{
+ const lines=[[2,3.4,3.85],[2.1,3.2,3.8],[5.1,3.5,1.8]];
+ const prices=lines.flatMap((row,book)=>row.map((dec,i)=>({book,dec,line:null,key:['home','draw','away'][i]})));
+ const forward=api.predictions({...base,prices});
+ const reverse=api.predictions({...base,prices:prices.slice().reverse()});
+ assert.deepEqual(forward.map(p=>[p.key,p.probability]),reverse.map(p=>[p.key,p.probability]));
+ assert.ok(forward.every(p=>!p.reason.includes('%')));
 });

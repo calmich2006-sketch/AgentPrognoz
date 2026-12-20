@@ -1,5 +1,6 @@
 // Only regulation time counts. Unknown data never becomes a loss.
 function number(value){
+  value=value?.value??value?.displayValue??value;
   return /^\d+$/.test(String(value))?Number(value):null;
 }
 function goals(side,kind,status){

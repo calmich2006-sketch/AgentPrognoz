@@ -5,14 +5,18 @@ export function khlHeader(e){
   const state=({not_yet_started:'pre',in_progress:'in',finished:'post'})[e.game_state_key];
   if(!state)return null;
   const id='98'+e.khl_id;
-  const scores=String(e.score).split(':');
+  const scores=/^\d+\s*:\s*\d+$/.test(e.score)?String(e.score).split(/\s*:\s*/):[];
   const competitors=[e.team_a,e.team_b].map((t,i)=>({
-    id:'k'+t.khl_id,name:t.name,logo:t.image,homeAway:i?'away':'home',score:scores[i]||'0',
+    id:'k'+t.khl_id,name:t.name,logo:t.image,homeAway:i?'away':'home',score:scores[i]??null,
     linescores:['first_period','second_period','third_period'].flatMap((key,j)=>{
       const value=e.scores?.[key];
       return /^\d+:\d+$/.test(value)?[{period:j+1,value:Number(value.split(':')[i])}]:[];
     })
   }));
+  if(state==='in'&&!scores.length&&e.period>0&&e.period<=3){
+    for(const t of competitors)if(t.linescores.length===+e.period&&t.linescores.every((s,i)=>s.period===i+1))
+      t.score=String(t.linescores.reduce((n,s)=>n+s.value,0));
+  }
   // Use only the first three periods for settlement, including overtime games.
   const status={period:state==='post'?4:e.period,type:{state,completed:state==='post'}};
   return {id,league:{id:'khl'},competitions:[{id,date:new Date(e.start_at).toISOString(),status,competitors}]};
@@ -61,7 +65,10 @@ export async function freshKhl(fetch,base){
         const a=prev.competitions[0],b=next.competitions[0];
         if(a.status.type.completed||a.status.type.state==='in'&&b.status.type.state==='pre')continue;
         if(!a.competitors.every((t,i)=>t.id===b.competitors[i].id))continue;
-        b.competitors.forEach((t,i)=>t.record=a.competitors[i].record);
+        b.competitors.forEach((t,i)=>{
+          t.record=a.competitors[i].record;
+          if(t.score==null&&a.status.type.state==='in'&&b.status.type.state==='in')t.score=a.competitors[i].score;
+        });
         index.set(next.id,{...next,rates:prev.rates});
       }
     }catch(error){console.warn('KHL refresh',page,String(error))}

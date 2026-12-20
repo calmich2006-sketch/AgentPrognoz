@@ -1,5 +1,6 @@
-import { balanceSQL, demoPacks, postOperation } from '../lib/wallet.js';
-import { cache, db, EndpointError } from 'sdk';
+import { newInvoice, checkInvoice } from '../lib/payments.js';
+import { balanceSQL, postOperation } from '../lib/wallet.js';
+import { api, cache, db, EndpointError } from 'sdk';
 import { publish } from '../lib/records.js';
 import { makeForecast } from '../lib/match.js';
 
@@ -20,7 +21,7 @@ function team(t) {
 }
 
 function fixture(e) {
-  check(['football','hockey'].includes(e?.kind) && Number.isFinite(Date.parse(e.date)));
+  check(['football','hockey','esports'].includes(e?.kind) && Number.isFinite(Date.parse(e.date)));
   check(/^\d{1,20}$/.test(String(e.rawId)) && /^[\w./-]+:\d+$/.test(e.id));
   return { id: label(e.id), rawId: String(e.rawId), kind: e.kind,
     date: new Date(e.date).toISOString(), league: label(e.league), country: label(e.country || ''),
@@ -41,7 +42,7 @@ function outcome(shots) {
     if (x <= 5 && (a > b+5-y || b > a+5-x) || x === y && x >= 5) result = Math.sign(a-b);
   }
   check(result);
-  return { ':a': a, ':b': b, ':delta': result > 0 ? 5 : -10 };
+  return { ':a': a, ':b': b, ':delta': result > 0 ? 10 : -20 };
 }
 
 // The server clock defines midnight in Moscow. A stale request cannot move
@@ -51,18 +52,18 @@ async function dailyReward(owner, now) {
   for (let attempt = 0; attempt < 8; attempt++) {
     const result = await db.run(`
       INSERT INTO rewards(owner,color,day,points)
-      VALUES(:id,'#' || hex(randomblob(3)),:day,10)
-      ON CONFLICT(owner) DO UPDATE SET day=excluded.day, points=rewards.points+10
+      VALUES(:id,'#' || hex(randomblob(3)),:day,20)
+      ON CONFLICT(owner) DO UPDATE SET day=excluded.day, points=rewards.points+20
       WHERE rewards.day < excluded.day
       ON CONFLICT(color) DO NOTHING`, {...owner, ':day':day});
     const row = await db.get('SELECT color,points FROM rewards WHERE owner=:id', owner);
-    if (row) return {...row, awarded:result.rowsAffected === 1 ? 10 : 0};
+    if (row) return {...row, awarded:result.rowsAffected === 1 ? 20 : 0};
     // A new account rolled a color already assigned to somebody else.
   }
   throw new EndpointError('Не удалось назначить цвет. Повторите вход.');
 }
 
-const unlockCost=50;
+const unlockCost=120;
 
 async function forecast(input,user,owner,now){
   const {kind,rawId,buy=false}=input;
@@ -82,7 +83,7 @@ async function forecast(input,user,owner,now){
     return result('settled',JSON.parse(archive.report));
   const saved=row.payload?JSON.parse(row.payload):null;
   if(input.completed||saved?.live)return result('unavailable');
-  const covers=`EXISTS(SELECT 1 FROM operations WHERE owner=:id AND delta=-200 AND begins<=:kick AND ends>:kick)`;
+  const covers=`EXISTS(SELECT 1 FROM operations WHERE owner=:id AND delta IN (-200,-400) AND begins<=:kick AND ends>:kick)`;
   const hasDay=async kick=>Number.isFinite(kick)&&(await db.get('SELECT '+covers+' AS ok',{...owner,':kick':kick})).ok;
   if(!saved&&!buy&&!await hasDay(archive?.kick||Date.parse(input.date)))return result('locked');
   const kick=archive?.kick||saved?.kick;
@@ -120,12 +121,7 @@ async function forecast(input,user,owner,now){
 
 async function operation(input,user,now){
   let key,delta,begins=0,ends=0;
-  if(input.action==='demo'){
-    check(demoPacks.includes(input.amount));
-    check(typeof input.request==='string'&&/^[0-9a-f-]{36}$/.test(input.request));
-    key=user.id+':demo:'+input.request;
-    delta=input.amount;
-  }else{
+  {
     const {day,start,end}=input;
     check(typeof day==='string'&&/^\d{8}$/.test(day)&&Number.isSafeInteger(start)&&Number.isSafeInteger(end));
     const utc=Date.UTC(+day.slice(0,4),+day.slice(4,6)-1,+day.slice(6));
@@ -133,7 +129,7 @@ async function operation(input,user,now){
     check(start%900000===0&&Math.abs(start-utc)<=14*3600000&&[23,24,25].includes((end-start)/3600000));
     check(end>now&&start<now+7*86400000);
     key=user.id+':day:'+day;
-    begins=start;ends=end;delta=-200;
+    begins=start;ends=end;delta=-400;
   }
   const result=await postOperation(db,user.id,key,delta,now,begins,ends);
   return {authenticated:true,user,...result};
@@ -154,13 +150,23 @@ export default async function (input, ctx) {
     const {used}=await db.get('SELECT count(*) AS used '+today,window);
     return {left:Math.max(0,3-used),reset:window[':until']};
   }
-  if (action==='demo'||action==='day')return operation(input,user,now);
+  if(action==='invoice'){
+    const order=await newInvoice(db,u.id,input.amount);
+    const url=await api.createInvoiceLink(order.params);
+    return {authenticated:true,user,url,order:order.key};
+  }
+  if(action==='checkInvoice')return {authenticated:true,user,...await checkInvoice(db,u.id,input.order)};
+  if (action==='day')return operation(input,user,now);
   if (action==='results'){
     const rows=await db.all('SELECT key,kick,verdict FROM archive WHERE made<kick AND kick BETWEEN :from AND :now',
       {':from':now-3*86400000,':now':now});
     let khl;
     try{khl=await cache.get('khl')}catch{}
-    return {authenticated:true,user,results:rows,khl};
+    const esports=await Promise.all([-1,0,1].map(async i=>{
+      const day=new Date(now+10800000+i*86400000).toISOString().slice(0,10);
+      try{return await cache.get('cyber:'+day)}catch{return null}
+    }));
+    return {authenticated:true,user,results:rows,khl,esports:esports.filter(Boolean)};
   }
   if (action === 'forecast') return forecast(input,user,owner,now);
   if (action === 'load') {
@@ -171,7 +177,7 @@ export default async function (input, ctx) {
     await db.run('UPDATE accounts SET theme=:theme WHERE owner=:id', {...owner, ':theme':input.theme});
   } else if (action === 'filters') {
     const {kind,status,sort,country,league} = input.filters;
-    check(['','football','hockey'].includes(kind) && ['','live','next','pre'].includes(status) && ['','asc','desc','league'].includes(sort));
+    check(['','football','hockey','esports'].includes(kind) && ['','live','next','pre'].includes(status) && ['','asc','desc','league'].includes(sort));
     const prefs = {kind,status,sort,country:label(country),league:label(league)};
     await db.run('UPDATE accounts SET preferences=:p WHERE owner=:id', {...owner, ':p':JSON.stringify(prefs)});
   } else if (action === 'clear') {
@@ -201,14 +207,14 @@ export default async function (input, ctx) {
       // Reserve a loss on the server before the pitch opens. Even a killed
       // WebView with no network at exit cannot refund this attempt.
       const inserted=await db.run(`INSERT INTO games(key,owner,team,rival,started,finished,delta)
-        SELECT :key,:id,:team,:rival,:now,:now,-10 WHERE (SELECT count(*) ${today})<3
+        SELECT :key,:id,:team,:rival,:now,:now,-20 WHERE (SELECT count(*) ${today})<3
         ON CONFLICT(key) DO NOTHING`,
         {...params,...window,':team':input.team,':rival':input.rival,':now':now});
       return {authenticated:true,user,started:inserted.rowsAffected===1,attempts:await attempts()};
     }
     const open='WHERE owner=:id AND key=:key AND scored IS NULL AND conceded IS NULL';
     if(action==='abandon'){
-      await db.run('UPDATE games SET finished=:now,conceded=0,delta=-10 '+open,{...params,':now':now});
+      await db.run('UPDATE games SET finished=:now,conceded=0,delta=-20 '+open,{...params,':now':now});
     }else{
       await db.run('UPDATE games SET finished=:now,scored=:a,conceded=:b,delta=:delta '+open+
         ' AND started<=:earliest AND started>=:limit',
@@ -231,7 +237,7 @@ export default async function (input, ctx) {
   const stats = await db.get(`SELECT count(*) AS played,${balanceSQL} AS balance,
     coalesce(sum(delta>0),0) AS wins,coalesce(sum(scored),0) AS goals
     FROM games WHERE owner=:id AND finished IS NOT NULL`, owner);
-  const passes=await db.all('SELECT begins,ends,added FROM operations WHERE owner=:id AND delta=-200 AND ends>:since',
+  const passes=await db.all('SELECT begins,ends,added FROM operations WHERE owner=:id AND delta IN (-200,-400) AND ends>:since',
     {...owner,':since':now-3*86400000});
   const orders=await db.all('SELECT key,purchased FROM unlocks WHERE owner=:id ORDER BY purchased DESC',owner);
   const owned=Object.fromEntries(orders.map(r=>[r.key.slice(String(u.id).length+1),r.purchased]));

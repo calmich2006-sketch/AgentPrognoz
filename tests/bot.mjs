@@ -20,6 +20,7 @@ test('private start provides app, menu, help, shop and profile',async()=>{
  await command('/start welcome',env);
  const [method,first]=env.calls[0];
  assert.equal(method,'sendMessage');
+ assert.equal(env.calls[1][0],'sendMediaGroup');assert.equal(env.calls[1][1].media.length,2);
  assert.match(first.text,/Привет, Аня!/);
  assert.ok(first.text.length<100);
  const buttons=first.reply_markup.inline_keyboard.flat();
@@ -59,7 +60,7 @@ test('never show account data in a group, on forwarded buttons or with fabricate
    await onMessage({from:user,text:'/profile',chat:target},env);
    await click('profile',env,{message:{chat:target,message_id:3}});
  }
- await click('pack:500',env);
+ await click('stars:500',env);
  assert.deepEqual(env.calls.map(c=>c[0]),Array(3).fill('answerCallbackQuery'));
 });
 test('all navigation buttons use recognised views and fit Telegram callback limits',async()=>{
