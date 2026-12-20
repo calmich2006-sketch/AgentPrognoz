@@ -690,7 +690,7 @@ const API_HOSTS=['https://site.api.espn.com/apis/site/v2/sports','https://site.w
     {sport:'football',path:'soccer/mex.1',name:'Лига MX',country:'Мексика',flag:'MEX',kind:'football'},
     {sport:'football',path:'soccer/bra.1',name:'Серия A',country:'Бразилия',flag:'BRA',kind:'football'},
     {sport:'football',path:'soccer/arg.1',name:'Примера Дивизион',country:'Аргентина',flag:'ARG',kind:'football'},
-    {sport:'football',path:'soccer/sa.1',name:'Про-лига',country:'Саудовская Аравия',flag:'KSA',kind:'football'},
+    {sport:'football',path:'soccer/ksa.1',name:'Про-лига',country:'Саудовская Аравия',flag:'KSA',kind:'football'},
     {sport:'football',path:'soccer/uefa.champions',name:'Лига чемпионов',country:'Европа',flag:'UEFA',kind:'football'},
     {sport:'football',path:'soccer/uefa.europa',name:'Лига Европы',country:'Европа',flag:'UEFA',kind:'football'},
     {sport:'football',path:'soccer/uefa.europa.conf',name:'Лига конференций',country:'Европа',flag:'UEFA',kind:'football'},
@@ -1734,7 +1734,6 @@ for(const [slug,name,country] of [
  ['per.1','Лига 1','Перу'],['ecu.1','Серия А','Эквадор'],['par.1','Примера','Парагвай']
 ])LEAGUES.push({path:'soccer/'+slug,kind:'football',name,country});
 for(const l of LEAGUES){
-  if(l.path==='soccer/sa.1')l.path='soccer/ksa.1';
   const label={'soccer/eng.3':'Первая лига','soccer/eng.4':'Вторая лига','soccer/ger.2':'Вторая Бундеслига','soccer/usa.1':'МЛС','soccer/mex.1':'Лига МХ','soccer/ksa.1':'Саудовская Про-лига','hockey/nhl':'НХЛ'}[l.path];
   if(label)l.name=label;
 }
