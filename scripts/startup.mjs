@@ -33,12 +33,12 @@ export function eventRow(raw,path,feedDay){
  if(!pair.every(Boolean))return;
  const competitionId=raw.uid?.match(/~l:(\d+)/)?.[1];
  const slug=(raw.league||raw.leagues?.[0])?.slug;
- if(path==='soccer/all'&&/^[a-z0-9._-]+$/.test(slug))path='soccer/'+slug;
+ if(path==='soccer/all'&&typeof slug==='string'&&/^[a-z0-9._-]+$/.test(slug))path='soccer/'+slug;
  return {id:path+':'+raw.id,rawId:String(raw.id),feedDay,date,kind,competitionId,
    home:pair[0],away:pair[1],state:type.state,live:type.state==='in',completed:!!type.completed,
    detail:type.shortDetail||'',period:status.period,displayClock:status.displayClock||''};
 }
-export async function collectWeek(leagues,now=Date.now()){
+export async function collectWeek(leagues,now=Date.now(),headers=new Map()){
  const days=Array.from({length:10},(_,i)=>new Date(now+(i-2)*day).toISOString().slice(0,10).replace(/-/g,''));
  const games=new Map(),jobs=[];
  for(const path of ['soccer/all','hockey/nhl'])for(const d of days)jobs.push([path,d]);
@@ -59,7 +59,12 @@ export async function collectWeek(leagues,now=Date.now()){
      const e=eventRow(event,path,date);
      if(!e)continue;
      const key=e.kind+':'+e.rawId,old=games.get(key);
-     if(!old||e.completed||!old.completed&&(e.live||!old.live&&path!=='soccer/all'))games.set(key,e);
+     if(!old||e.completed||!old.completed&&(e.live||!old.live&&path!=='soccer/all')){
+       games.set(key,e);
+       const c=event.competitions[0];
+       headers.set(key,{id:e.rawId,league:{id:e.competitionId||(path!=='soccer/all'?data.leagues?.[0]?.id:null)},
+         competitions:[{...c,id:c.id||e.rawId,date:e.date,status:c.status||event.status}]});
+     }
    }
  });
  const rows=[...games.values()].sort((a,b)=>Math.abs(Date.parse(a.date)-now)-Math.abs(Date.parse(b.date)-now));

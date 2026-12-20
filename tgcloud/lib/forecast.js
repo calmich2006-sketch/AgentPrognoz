@@ -11,7 +11,12 @@ function poisson(lambda,k){return Math.exp(-lambda)*Math.pow(lambda,k)/factorial
 function factorial(n){let v=1;for(let i=2;i<=n;i++)v*=i;return v;}
 function buildForecast(e){
   const rate=t=>{
-    const season=recordRate(t.record,e.kind==='football');
+    let season=recordRate(t.record,e.kind==='football');
+    if(e.kind==='hockey'&&season!=null){
+      const split=recordRate(t.venue,false);
+      const n=(String(t.venue||'').match(/\d+/g)||[]).reduce((s,v)=>s+Number(v),0);
+      if(split!==null&&n>=3)season+=(split-season)*.45*n/(n+10);
+    }
     if(e.kind!=='football'||!/^([WDL]){3,5}$/.test(t.form||''))return season;
     const recent=[...t.form].reduce((sum,r)=>sum+(r==='W'?1:r==='D' ? .5 : 0),0)/t.form.length;
     return season===null?recent:.75*season+.25*recent;
@@ -30,13 +35,13 @@ function recentRates(data,e){
   for(const t of [e.home,e.away]){
     const team=data.lastFiveGames?.find(x=>String(x.team?.id)===String(t.id));
     const games=(team?.events||[]).filter(g=>Date.parse(g.gameDate)<Math.min(Date.now(),Date.parse(e.date))&&
-      /^W|^D|^L/.test(g.gameResult)&&[g.homeTeamScore,g.awayTeamScore].every(v=>/^\d+$/.test(String(v))));
+      [g.homeTeamId,g.awayTeamId].some(id=>String(id)===String(t.id))&&/^[WDL]/.test(g.gameResult)&&[g.homeTeamScore,g.awayTeamScore].every(v=>/^\d+$/.test(String(v))));
     if(games.length<3)return null;
-    const points=games.slice(0,5).map(g=>{
+    const points=games.sort((a,b)=>Date.parse(b.gameDate)-Date.parse(a.gameDate)).slice(0,5).map(g=>{
       const home=String(g.homeTeamId)===String(t.id);
       return [Number(home?g.homeTeamScore:g.awayTeamScore),Number(home?g.awayTeamScore:g.homeTeamScore)];
     });
-    rates.push([0,1].map(i=>points.reduce((s,p)=>s+Math.min(p[i],e.kind==='hockey'?8:5),0)/points.length));
+    rates.push([0,1].map(i=>points.reduce((s,p,k)=>s+.85**k*Math.min(p[i],e.kind==='hockey'?8:5),0)/points.reduce((s,_,k)=>s+.85**k,0)));
   }
   return [(rates[0][0]+rates[1][1])/2,(rates[1][0]+rates[0][1])/2];
 }
@@ -100,6 +105,20 @@ function prices(comp,e){
   }
   return out;
 }
+// The scorer and the opposing defence are fitted jointly. Smaller effective
+// samples receive less weight than full seasons, especially after promotion.
+export function adjustedRates(e,data){
+  const created=Date.parse(data?.created),kick=Date.parse(e.date),now=Date.now();
+  if(e.kind!=='football'||e.live||e.completed||e.snapshot||!(kick>now&&created<kick&&created>now-36*3600000&&created<=now+300000))return null;
+  const fit=data.leagues?.[e.competitionId]?.attack,through=Date.parse(fit?.through);
+  if(!(through<=created-10800000&&through>now-35*86400000))return null;
+  const h=fit.teams?.[e.home.id],a=fit.teams?.[e.away.id];
+  if(![h,a].every(v=>v?.length===5&&v.every(Number.isFinite)&&v[4]>=3)||fit.base?.length!==2||!fit.base.every(Number.isFinite))return null;
+  const [pace,venue]=fit.base;
+  const rate=z=>Math.min(4.5,Math.max(.22,Math.exp(z)));
+  return {rates:[rate(pace+venue+h[0]+a[1]+h[2]-a[3]),rate(pace-venue+a[0]+h[1]-a[2]+h[3])],
+          weight:Math.min(.92,.56+.026*Math.min(h[4],a[4]))};
+}
 function predictions(e,leagueData,statData){
   const hockey=e.kind==='hockey',a=e.live?Number(e.home.score)||0:0,b=e.live?Number(e.away.score)||0:0;
   const clock=String(e.displayClock||e.detail).match(/(\d+)(?::(\d+))?/);
@@ -107,7 +126,11 @@ function predictions(e,leagueData,statData){
     /half.?time|^HT$/i.test(e.detail)?45:Number(clock?.[1]||0);
   const left=e.live?Math.max(.01,Math.min(1,1-elapsed/(hockey?60:90))):1;
   const model=buildForecast(e);
-  const [x,y]=model.lambda.map((v,i)=>(e.rates?.length===2 ? .7*v+.3*e.rates[i]:v)*left);
+  const fit=adjustedRates(e,statData);
+  const [x,y]=model.lambda.map((v,i)=>{
+    const recent=e.rates?.length===2&&Number.isFinite(e.rates[i])&&e.rates[i]>=0 ? .7*v+.3*e.rates[i]:v;
+    return (fit?recent*(1-fit.weight)+fit.rates[i]*fit.weight:recent)*left;
+  });
   const grid=[];
   for(let i=0;i<18;i++)for(let j=0;j<18;j++)grid.push({h:a+i,g:b+j,p:poisson(x,i)*poisson(y,j)});
   const quotes=e.prices||[];
@@ -254,11 +277,15 @@ function predictions(e,leagueData,statData){
   for(let i=0;i<options.length;i++)for(const other of options.slice(i+1)){
     const first=options[i];
     if(first.family===other.family)continue;
-    let conflict=0,redundancy=0;
+    let conflict=0,redundancy=0,dependence=0;
     if(first.test&&other.test){
       const joint=chance((h,g)=>first.test(h,g)&&other.test(h,g));
       if(joint<=0)continue;
-      conflict=Math.max(0,first.gridChance*other.gridChance-joint);
+      // A shared failure is costly under the one-hit-per-match rule.
+      // Avoid duplicate scenarios, but also avoid a pair that cannot win together.
+      dependence=joint-first.gridChance*other.gridChance;
+      conflict=Math.max(0,-dependence);
+      if(joint<.65*first.gridChance*other.gridChance)continue;
       redundancy=Math.max(0,joint/Math.min(first.gridChance,other.gridChance)-.85);
     }
     const items=[first,other];
@@ -267,7 +294,7 @@ function predictions(e,leagueData,statData){
     // Two goal totals in the same direction often describe the same
     // scenario. Prefer another comparably likely market, symmetrically.
     const repeated=first.test&&other.test&&first.direction&&first.direction===other.direction;
-    const rank=10*likely.length+3*target.length+first.score+other.score+.25*Math.min(first.score,other.score)-1.6*conflict-.62*redundancy-(repeated ? .10 : 0);
+    const rank=10*likely.length+3*target.length+first.score+other.score+.25*Math.min(first.score,other.score)-(fit||quotes.length>=3||calibrated?.['1x2'] ? 1.1*conflict+1.05*dependence : 1.6*conflict)-.62*redundancy-(repeated ? .10 : 0);
     pairs.push({items,rank});
   }
   const best=pairs.sort((a,b)=>b.rank-a.rank)[0];
@@ -298,9 +325,9 @@ function predictions(e,leagueData,statData){
     const mean=f=>grid.reduce((sum,c)=>sum+f(c.h,c.g)*c.p,0);
     const fmt=n=>n.toFixed(1).replace('.',',');
     const h=mean(x=>x),a=mean((_,y)=>y);
-    const split='По ожидаемой результативности у хозяев '+fmt(h)+', у гостей '+fmt(a)+'. ';
+    const split=(fit?'С учётом силы соперников и места игры ориентир у хозяев ':'По ожидаемой результативности у хозяев ')+fmt(h)+', у гостей '+fmt(a)+'. ';
     if(p.family==='result'){
-      const context=form||split;
+      const context=fit?split+form:form||split;
       if(p.key==='1X'||p.key==='X2')return context+'Я бы оставил '+(p.key==='1X'?'хозяевам':'гостям')+' запас на ничью. При равном счёте им не придётся рисковать ради победного гола, чтобы прогноз прошёл.';
       if(p.key==='12')return context+'Вместо выбора стороны беру матч без ничьей. По расчёту победа одной из команд в основное время вероятнее равного счёта.';
       if(p.key==='draw')return context+'Склоняюсь к ничьей. Главный риск — поздний гол, когда на ответ почти не останется времени.';
@@ -326,9 +353,9 @@ function predictions(e,leagueData,statData){
     const risk=over?(hockey?'Удаления могут ускорить игру и дать больше бросков с близкой дистанции.':'Ранний гол поможет этому сценарию. Отстающим придётся раскрыться.'):
       (hockey?'Главная угроза — игра без вратаря в концовке.':'Самый опасный сценарий — быстрый обмен голами, после которого игра раскроется.');
     return (limit?goal:total?'Жду нулевой ничьей':home?'Жду сухого матча гостей':'Жду сухого матча хозяев')+'. '+
-      (form||'Ориентир по результативности '+side+' — '+fmt(average)+'. ')+risk;
+      (fit?split+form:form||'Ориентир по результативности '+side+' — '+fmt(average)+'. ')+risk;
   }
-  const sparse=!(history?.[e.home.id]?.[0]?.length>=3&&history?.[e.away.id]?.[1]?.length>=3)&&!model.hasForm&&!e.rates?.length&&!quotes.length&&!calibrated;
+  const sparse=!fit&&!(history?.[e.home.id]?.[0]?.length>=3&&history?.[e.away.id]?.[1]?.length>=3)&&!model.hasForm&&!e.rates?.length&&!quotes.length&&!calibrated;
   return best.items.sort((a,b)=>b.probability-a.probability).map(p=>({...p,reason:explain(p)+
     (sparse&&p.test?' Свежих данных о командах мало, поэтому уверенность ограничена. ':'')}));
 

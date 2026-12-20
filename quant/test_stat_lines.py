@@ -47,3 +47,19 @@ class StatLines(unittest.TestCase):
         self.assertEqual(scores["1"][0], [[d, 1] for d in range(5, 0, -1)])
         self.assertEqual(scores["2"][1], scores["1"][0])
         self.assertEqual(scores["1"][1], [])
+
+
+class TestAttack(unittest.TestCase):
+    def test_future_and_unfinished_games_are_excluded(self):
+        from attack import strength
+
+        now = pd.Timestamp("2026-09-10", tz="UTC")
+        names = {str(i): name for i, name in enumerate("ABCD")}
+        rows = [(now - pd.Timedelta(days=i), "ABCD"[i%4], "BCDA"[i%4], 2, i%3)
+                for i in range(1, 100)]
+        frame = pd.DataFrame(rows, columns=["kick", "home", "away", "FTHG", "FTAG"])
+        fit = strength(frame, names, now)
+        self.assertEqual(len(fit["teams"]), 4)
+        for hours in [-2, 1, 24]:
+            frame.loc[len(frame)] = (now + pd.Timedelta(hours=hours), "A", "B", 8, 0)
+        self.assertEqual(fit, strength(frame, names, now))

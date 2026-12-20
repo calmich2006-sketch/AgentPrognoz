@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 
 const html=readFileSync('public/index.html','utf8');
 const data=JSON.parse(readFileSync('public/epl.json','utf8'));
+import {prepare} from '../tgcloud/lib/prepare.js';
 import * as model from '../tgcloud/lib/forecast.js';
 let stats=null;
 const pickRows=new Function('esc',html.slice(html.indexOf('const voiceTime='),html.indexOf('const forecastKey='))+html.slice(html.indexOf('function pickRows('),html.indexOf('function pickList('))+';return pickRows')(String);
@@ -110,12 +111,12 @@ test('a change in recent scoring can flip the direction of the same line',()=>{
 });
 test('server uses the requested active event, validates scores and supports a scoreboard fallback',async()=>{
   const source=readFileSync('tgcloud/lib/match.js','utf8').replace(/^import .*;/gm,'').replaceAll('export ','');
-  const match=new Function('fetch','predictions','prices','recentRates','epl','stats',source+';return {makeForecast,fromSummary}');
+  const match=new Function('fetch','prepare','epl','stats',source+';return {makeForecast,fromSummary}');
   const date=new Date(Date.now()+3600000).toISOString();
   const comp={id:'42',date,status:{type:{state:'pre'}},competitors:['home','away'].map((homeAway,i)=>({homeAway,team:{id:String(i+1)}}))};
   const header={id:'42',competitions:[comp]};
   const fetch=async url=>({ok:url.includes('scoreboard'),json:async()=>({events:[header]})});
-  const m=match(fetch,model.predictions,model.prices,model.recentRates,null,null);
+  const m=match(fetch,prepare,null,null);
   assert.equal((await m.makeForecast('football','42',date)).picks.length,2);
   assert.equal(m.fromSummary({header},'football','43',Date.now()),null);
   comp.status.type.state='in';
@@ -156,4 +157,17 @@ test('multi-book consensus is independent of source order and resists a single o
  const reverse=api.predictions({...base,prices:prices.slice().reverse()});
  assert.deepEqual(forward.map(p=>[p.key,p.probability]),reverse.map(p=>[p.key,p.probability]));
  assert.ok(forward.every(p=>!p.reason.includes('%')));
+});
+
+test('league attack adjusts for the opposing defence and skips future samples',()=>{
+ const clock=Date.now(),date=new Date(clock+86400000).toISOString();
+ const e={...base,home:{id:1},away:{id:2},competitionId:7,date};
+ const attack={base:[.2,.1],through:new Date(clock-86400000).toISOString(),teams:{1:[.2,0,.1,0,20],2:[0,.2,0,0,20]}};
+ const info={created:new Date(clock).toISOString(),leagues:{7:{attack}}};
+ const [h,a]=model.adjustedRates(e,info).rates;
+ assert.ok(h>a);
+ attack.teams[2][1]=-.2;
+ assert.ok(model.adjustedRates(e,info).rates[0]<h);
+ attack.through=date;
+ assert.equal(model.adjustedRates(e,info),null);
 });

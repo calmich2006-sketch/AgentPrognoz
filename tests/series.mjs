@@ -40,3 +40,17 @@ test('build snapshot excludes unknown participants and private markets',()=>{
  raw.competitions[0].competitors[1].team.name='TBD';
  assert.equal(eventRow(raw,'soccer/all','20261220'),undefined);
 });
+
+import {seal} from '../scripts/seal.mjs';
+test('private standby uses only future events and the actual time of capture',()=>{
+ const kick=now+7200000;
+ const header={id:'111',competitions:[{id:'111',date:event.date,status:{type:{state:'pre'}},
+  competitors:['home','away'].map((homeAway,i)=>({homeAway,team:{id:String(i+1)}}))}]};
+ const rows=clock=>seal(new Map([['football:111',header]]),{rows:[]},[{rows:[{...event,rawId:'32'}]}],{},clock);
+ assert.equal(rows(()=>kick).length,0);
+ const saved=rows(()=>now);
+ assert.equal(saved.length,2);
+ assert.ok(saved.every(r=>r.made===now&&r.report.kick===kick&&r.report.picks.length===2));
+ header.competitions[0].status.type.state='post';
+ assert.equal(rows(()=>now).length,1);
+});

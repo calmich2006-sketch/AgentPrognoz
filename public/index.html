@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1A1B26">
+<link rel="preload" href="./ap-arena.woff2" as="font" type="font/woff2" crossorigin>
 <title>Агент Прогноз · Матчи</title>
 <style>
 /* Colors sampled from the supplied mark. All other tones are blends. */
@@ -676,6 +677,22 @@ article:is(.hit,.miss){background-image:linear-gradient(105deg,color-mix(in srgb
 .legalLinks{margin:14px 0}
 .legalLinks button{font-size:14px;text-align:left;width:100%;min-height:48px}
 .legalCopy{padding:18px 4px 30px}
+@font-face{font-family:APArena;src:url('./ap-arena.woff2') format('woff2');font-weight:400;font-display:swap}
+header .brand{min-width:0;flex:1;margin-right:8px;container-type:inline-size}
+header .brand svg{flex:none;margin-right:1px;width:clamp(23px,6.6vw,32px)}
+.brand .wordmark{font:400 16px/1.1 APArena,Manrope,sans-serif;letter-spacing:0;font-synthesis:none;white-space:nowrap;color:var(--fg)}
+.brand .wordmark b{font:inherit;color:var(--accent)}
+@supports(font-size:1cqi){header .brand .wordmark{font-size:clamp(11px,calc((100cqi - 36px)/8.85),21px)}}
+@media(max-width:365px){header .brand svg{display:none}header .brand .wordmark{font-size:min(17px,11.2cqi)}}
+#loading .brand{gap:17px}
+#loading .brand svg{width:85px;height:67px;margin:0}
+#loading .wordmark{font-size:clamp(26px,8.35vw,38px);letter-spacing:.015em}
+article.review .status{color:var(--accent)}
+article.unrated .status{color:var(--quiet);font-size:11px}
+.dayResult .coverage span{white-space:nowrap}
+.dayResult .coverage{margin-top:5px;color:var(--quiet);font-size:11px;line-height:1.45}
+.dayResult div{min-width:0}
+.dayResult small{line-height:1.4}
 </style>
 <link rel="preload" as="image" href="./arena.webp">
 <link rel="preload" as="image" href="./esports.webp">
@@ -1724,6 +1741,7 @@ const paths={
 function icon(key){
   return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">'+paths[key]+'</svg>';
 }
+const wordmark='<span class="wordmark">Агент <b>Прогноз</b></span>';
 const mark=`<svg viewBox="0 0 104 82" aria-hidden="true">
   <defs><linearGradient id="metal" x2="0" y2="1"><stop stop-color="var(--gold)"/><stop offset="1" stop-color="var(--amber)"/></linearGradient></defs>
   <path fill="url(#metal)" d="M0 79 40 1l17 34-11 7-6-12-18 35h22l-9 14zm58-52h45v52h-7l-7-12V40H71v3l-8-5zM60 69l12-7v17h-7z"/>
@@ -1876,7 +1894,7 @@ function card(e,hero=false,detail=false,n=0){
   const inside=hero?`<span class="duel">${team(e.home,'a')}${mid}${team(e.away,'b')}</span>`:
     `<span class="pair"><span class="teams">${team(e.home,'a')}${team(e.away,'b')}</span><span class="kickoff">${played?'':'<strong>'+timeOf(e)+'</strong>'}${label(e)}</span></span>`;
   const tag=detail?'div':'button';
-  return `<div class="wrap enter" style="--n:${Math.min(n,6)}"><article data-id="${esc(e.id)}" class="${hero?'hero':'match'} ${e.kind} ${status(e)} ${resultOf(e)===1?'hit':resultOf(e)===0?'miss':''}" >
+  return `<div class="wrap enter" style="--n:${Math.min(n,6)}"><article data-id="${esc(e.id)}" class="${hero?'hero':'match'} ${e.kind} ${status(e)} ${resultOf(e)===1?'hit':resultOf(e)===0?'miss':e.completed?(resultOf(e)===null?'review':'unrated'):''}" >
     <${tag} class="open" ${detail?'':'data-do="open"'}>${league(e)}${state.all?'<small class="dateStamp">'+fmt(e.day)+'</small>':''}${inside}</${tag}>${star(e)}</article></div>`;
 }
 function week(){
@@ -1901,7 +1919,7 @@ function nav(){
   [...$('tabs').children].forEach((el,i)=>i===state.tab?el.setAttribute('aria-current','page'):el.removeAttribute('aria-current'));
 }
 function header(){
-  return `<header class="row enter"><div class="brand">${mark}Агент Прогноз</div>
+  return `<header class="row enter"><div class="brand">${mark}${wordmark}</div>
     <div class="group">${account?`<button class="miniBalance" data-do="store" aria-label="Баланс билетов ${credits()}. Магазин">${icon('tickets')}<b>${credits().toLocaleString('ru')}</b></button>`:''}${btn('search','Поиск','search')}${btn('theme','Переключить тему',state.theme==='dark'?'sun':'moon')}</div></header>`;
 }
 function filtered(items,f=state.filter){
@@ -2882,7 +2900,11 @@ function dayStats(day){
 }
 function verdictText(e){
  const result=resultOf(e);
- return result==null?'Завершён':result?'✓ Зашёл':'Не зашёл';
+ if(result===1)return '✓ Зашёл';
+ if(result===0)return '✕ Не зашёл';
+ if(result===null)return 'На проверке';
+ if(!resultsAt)return loadingResults?'Сверяем…':account?'Нет связи':'В Telegram';
+ return 'Без прогноза';
 }
 const inProgress=e=>e.live||(!e.completed&&Date.parse(e.date)<=Date.now());
 const passFor=kick=>account?.passes?.find(p=>kick>=p.begins&&kick<p.ends);
@@ -2901,11 +2923,15 @@ function dayBanner(){
  const {wins,count,pending,percent}=dayStats(state.day);
  let html=disciplines;
  if(state.day<today()){
-   const finished=weekly.filter(e=>e.day===state.day&&e.completed&&namedTeams(e)).length;
-   const info=count?'Прошёл хотя бы один прогноз из двух':pending?'Сохранено пар до начала матчей · '+pending:resultsAt?'Оценено 0 из '+finished+'. До старта прогнозы не сохранялись.':loadingResults?'Загружаем итоги…':tg?.initData?'Нажмите «Обновить», чтобы загрузить итоги':'Откройте итоги через Telegram';
-   html+=`<div class="dayResult"><div><b>Все матчи · ${fmt(state.day)}</b><small>${info}</small></div>
+   const done=weekly.filter(e=>e.day===state.day&&e.completed&&namedTeams(e));
+   const finished=done.length;
+   const missing=done.filter(e=>resultOf(e)===undefined).length;
+   const info=count?'Зашёл хотя бы один из двух прогнозов':pending?'Ждём итоговую статистику':resultsAt?'Нет оценённых прогнозов':loadingResults?'Сверяем результаты…':'Результаты доступны в Telegram';
+   const breakdown=resultsAt?[count?'Зашло '+wins+' · Не зашло '+(count-wins):'',pending?'На проверке '+pending:'',missing?'Без прогноза '+missing:''].filter(Boolean).map(s=>'<span>'+s+'</span>').join(' · '):'';
+   html+=`<div class="dayResult"><div><b>Все матчи · ${fmt(state.day)}</b><small>${info}</small>
+     ${breakdown?'<small class="coverage">'+breakdown+'</small>':''}</div>
     <strong>${count?percent:finished}<small>${count?wins+' из '+count:'завершено'}</small></strong></div>`;
-   if(pending||!count||!resultsAt)html+=`<button class="action retryScores" data-do="retryScores">${pending?'Ожидают результата · '+pending:'Обновить'} ${icon('refresh')}</button>`;
+   if(pending||missing||!count||!resultsAt)html+=`<button class="action retryScores" data-do="retryScores">Обновить итоги ${icon('refresh')}</button>`;
    return html;
  }
  const day=state.day,items=available(day);
@@ -2936,8 +2962,9 @@ async function loadResults(force=false){
   settled.clear();
   for(const [key,value] of next)settled.set(key,value);
   resultsAt=Date.now();
+  if(state.match?.completed&&resultOf(state.match)!=null&&currentAccess(state.match)?.status!=='settled')readForecast(state.match);
   redrawScores();
- }catch{resultsAt=0}finally{loadingResults=false}
+ }catch{resultsAt=0}finally{loadingResults=false;if(!resultsAt)redrawScores()}
 }
 function showStore(){
  showSheet('Магазин',`<div class="wallet"><small>Билеты · Баланс</small><b>${icon('tickets')} ${credits()}</b></div>
@@ -3267,7 +3294,13 @@ function pickList(e){
  if(inProgress(e))return '<div class="archiveNote">Прогнозы доступны только на предстоящие матчи.</div>';
  if(!eligible(e))return '<div class="archiveNote">'+(e.detail==='BO1'?'Одна карта · прогнозы доступны для серий BO3 и BO5.':'Для этой серии нет пары прогнозов. Билеты не списываются.')+'</div>';
  const access=currentAccess(e),report=access?.report;
- if(e.completed)return access?.status==='settled'&&report?.picks?.length===2?pickRows(e,report.picks):'<div class="archiveNote">'+(access?'Нет подтверждённого итога':'Сверяем итог…')+'</div>';
+ if(e.completed){
+   if(access?.status==='settled'&&report?.picks?.length===2)return pickRows(e,report.picks);
+   const note=access?.status==='error'?'Не удалось загрузить итог. Повторите попытку.':
+     resultOf(e)===null?'Пара прогнозов сохранена до старта. Ждём подтверждения итоговой статистики.':
+     resultOf(e)===undefined&&resultsAt?'До старта этого матча пара прогнозов не сохранилась. Матч не входит в процент за день.':'Сверяем итог…';
+   return '<div class="archiveNote">'+note+'</div>';
+ }
  if(access?.status==='open'&&report?.picks?.length===2&&!report.live)
    return pickRows(e,report.picks);
  return lockedPicks(e,access?.status==='open'?{status:'unavailable'}:access);
@@ -3586,7 +3619,7 @@ function project(){
 function splash(value){
   const el=$('loading');
   if(!el)return;
-  if(!el.children.length)el.innerHTML='<div class="brand">'+mark+'Агент Прогноз</div><progress max="100"></progress><small>Загружаем матчи недели</small>';
+  if(!el.children.length)el.innerHTML='<div class="brand">'+mark+wordmark+'</div><progress max="100"></progress><small>Загружаем матчи недели</small>';
   el.querySelector('progress').value=value;
 }
 function compatibleScore(a,b){

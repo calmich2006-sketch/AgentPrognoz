@@ -21,9 +21,12 @@ export function seriesReport(e,now){
   const h=strength(e.home),a=strength(e.away);
   const quotes=(e.prices||[]).filter(pair=>pair.length===2&&pair.every(x=>Number.isFinite(x)&&x>1));
   if(!quotes.length&&Math.min(h.n,a.n)<3)return null;
-  const market=quotes.reduce((s,[x,y])=>s+y/(x+y),0)/Math.max(quotes.length,1);
+  const fair=quotes.map(([x,y])=>y/(x+y)).sort((a,b)=>a-b);
+  const mid=Math.floor(fair.length/2);
+  const market=!fair.length ? .5:fair.length%2?fair[mid]:(fair[mid-1]+fair[mid])/2;
   const prior=1/(1+Math.exp(.75*(a.rating-h.rating)));
-  const weight=quotes.length?(Math.min(h.n,a.n)<3?1:.8):0;
+  const depth=Math.min(h.n,a.n);
+  const weight=quotes.length?(depth<3?1:Math.max(.75,.94-Math.min(depth,25)*.008)):0;
   const win=weight*market+(1-weight)*prior;
   let lo=0,hi=1;
   for(let i=0;i<24;i++){
@@ -49,7 +52,7 @@ export function seriesReport(e,now){
     const direction=over>=.5?1:-1,probability=Math.max(over,1-over);
     const n=direction>0?Math.ceil(line):Math.floor(line);
     const note=direction>0?
-      'Жду, что «'+other+'» навяжет борьбу. Для прохода нужно минимум '+n+' карты. Обмен победами на старте приблизит такой сценарий.':
+      'Жду, что «'+other+'» навяжет борьбу. Для прохода нужно минимум '+n+' '+(n===5?'карт':'карты')+'. Обмен победами на старте приблизит такой сценарий.':
       'Жду, что «'+team+'» не затянет серию. '+(n===target?'Нужна сухая победа одной из команд.':'Достаточно завершить матч до решающей карты.');
     options.push({family:'total',key:direction>0?'over':'under',direction,line,probability,dec:Math.round(100/probability)/100,
       estimated:true,label:'Карты · '+(direction>0?'больше ':'меньше ')+String(line).replace('.',','),

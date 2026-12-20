@@ -2,8 +2,8 @@ import {seriesReport,seriesVerdict} from '../lib/series.js';
 import {collectDay,matchDay} from '../lib/esports.js';
 import {cache,db,fetch,tasks} from 'sdk';
 import {freshKhl} from '../lib/khl.js';
-import {refreshArchive} from '../lib/recap.js';
-import {leagues,finals,khl,cyber} from '../lib/snapshots.js';
+import {refreshArchive,grade} from '../lib/recap.js';
+import {leagues,finals,khl,cyber,sealed} from '../lib/snapshots.js';
 import {fromSummary} from '../lib/match.js';
 import {publish} from '../lib/records.js';
 import {outcome} from '../lib/results.js';
@@ -14,6 +14,7 @@ const chunk=6;
 function compact(event){
   const c=event.competitions[0];
   const competitors=c.competitors.map(t=>({homeAway:t.homeAway,id:t.team?.id||t.id,score:t.score,
+    venue:t.records?.find(r=>r.type===t.homeAway||t.homeAway==='away'&&r.type==='road')?.summary,
     record:t.records?.[0],form:t.form,linescores:t.linescores,
     statistics:t.statistics?.filter(s=>['yellowCards','shotsOnTarget','wonCorners'].includes(s.name))}));
   const odds=(Array.isArray(c.odds)?c.odds:[]).filter(Boolean).slice(0,2).map(o=>{
@@ -90,8 +91,9 @@ async function processGame(kind,header){
     await publish(key,fromSummary({header},kind,String(header.id),Date.now()));
     return;
   }
-  const row=await db.get('SELECT report,kick FROM archive WHERE key=:key AND made<kick AND verdict IS NULL',{':key':key});
-  if(!row||row.kick!==Date.parse(c.date))return;
+  const row=await db.get('SELECT report,kick,made FROM archive WHERE key=:key AND made<kick AND verdict IS NULL',{':key':key});
+  const actual=Date.parse(c.date);
+  if(!row||actual>Date.now()||grade(row,actual,()=>true)!==true)return;
   const report=JSON.parse(row.report);
   let verdict=outcome(report,kind,c);
   if(verdict===null&&kind==='football'&&report.picks.some(p=>['corners','yellow','sot'].includes(p.family))){
@@ -101,12 +103,13 @@ async function processGame(kind,header){
       if(String(summary.header?.id)===header.id)verdict=outcome(report,kind,c,summary.boxscore?.teams);
     }
   }
-  if(verdict!==null)await db.run('UPDATE archive SET verdict=:verdict WHERE key=:key AND kick=:kick AND verdict IS NULL',
-    {':key':key,':kick':row.kick,':verdict':verdict});
+  if(verdict!==null)await db.run('UPDATE archive SET verdict=:verdict,kick=:actual WHERE key=:key AND kick=:kick AND verdict IS NULL',
+    {':key':key,':kick':row.kick,':verdict':verdict,':actual':actual});
 }
 
 export default async function(input){
   if(!input?.kind){
+    await tasks.enqueue('capture',{kind:'recap'});
     const now=Date.now(),offset=[0,-1,1,0,-1,-2][Math.floor(now/600000)%6];
     const day=new Date(now+offset*86400000).toISOString().slice(0,10).replace(/-/g,'');
     for(const kind of Object.keys(paths))await tasks.enqueue('capture',{kind,day});
@@ -121,14 +124,13 @@ export default async function(input){
       await tasks.enqueue('capture',{kind:'football',slug:leagues[i],day:dates});
     await tasks.enqueue('capture',{kind:'khl'});
     for(const i of [-1,0,1])await tasks.enqueue('capture',{kind:'esports',day:matchDay(now,i)});
-    await tasks.enqueue('capture',{kind:'recap'});
     return;
   }
   const {kind,day,prefix,offset,size}=input;
-  if(kind==='recap')return refreshArchive(db,cache,Date.now(),{khl,cyber,finals});
+  if(kind==='recap')return refreshArchive(db,cache,Date.now(),{khl,cyber,finals,sealed});
   if(kind==='esports'){
     const feed=await collectDay(fetch,day,Date.now());
-    await cache.set('cyber:'+day,feed,{ttl:3600});
+    try{await cache.set('cyber:'+day,feed,{ttl:3600})}catch(e){console.warn('Using individual series batches',e.type)}
     const rows=await db.all('SELECT key,kick,verdict FROM archive WHERE key LIKE :prefix AND kick>=:start',
       {':prefix':'esports:%',':start':Date.now()-3*86400000});
     const saved=new Map(rows.map(row=>[row.key,row]));
@@ -136,21 +138,22 @@ export default async function(input){
       const row=saved.get('esports:'+e.rawId);
       return e.completed?row&&row.verdict==null:e.offer&&row?.kick!==Date.parse(e.date);
     });
-    for(let i=0;i<work.length;i+=8)
-      await tasks.enqueue('capture',{kind:'series',day,ids:work.slice(i,i+8).map(e=>e.rawId)});
+    for(let i=0;i<work.length;i+=6)
+      await tasks.enqueue('capture',{kind:'series',day,games:work.slice(i,i+6).map(({logo,...e})=>({
+        ...e,prices:e.prices.slice(0,12),home:{...e.home,logo:''},away:{...e.away,logo:''}
+      }))});
     return;
   }
   if(kind==='series'){
-    const feed=await cache.get('cyber:'+day);
-    for(const game of feed?.rows||[]){
-      if(!input.ids.includes(game.rawId))continue;
+    for(const game of input.games||[]){
       const key='esports:'+game.rawId;
       if(!game.completed){await publish(key,seriesReport(game,Date.now()));continue}
-      const row=await db.get('SELECT report FROM archive WHERE key=:key AND made<kick AND verdict IS NULL',{':key':key});
+      const row=await db.get('SELECT report,kick,made FROM archive WHERE key=:key AND made<kick AND verdict IS NULL',{':key':key});
       if(!row)continue;
-      const verdict=seriesVerdict(JSON.parse(row.report),game);
-      if(verdict!==null)await db.run('UPDATE archive SET verdict=:v WHERE key=:key AND kick=:kick AND verdict IS NULL',
-        {':key':key,':kick':Date.parse(game.date),':v':verdict});
+      const actual=Date.parse(game.date);
+      const verdict=grade(row,actual,r=>seriesVerdict(r,game));
+      if(verdict!==null)await db.run('UPDATE archive SET verdict=:v,kick=:actual WHERE key=:key AND kick=:kick AND verdict IS NULL',
+        {':key':key,':kick':row.kick,':actual':actual,':v':verdict});
     }
     return;
   }

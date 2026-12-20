@@ -169,7 +169,8 @@ def build(refresh=False, holdout=None):
     now = utc()
     clubs = json.loads(Path(__file__).with_name("clubs.json").read_text())
     samples = defaultdict(list)
-    histories, scores = {}, {}
+    from attack import strength
+    histories, scores, attacks = {}, {}, {}
     data = {}
     for code, league in clubs.items():
         cfg = dict(config(), league=code, first=season(now) - 3)
@@ -184,6 +185,7 @@ def build(refresh=False, holdout=None):
             logger.warning("Skipping {}: {}", code, exc)
             continue
         scores[code] = venue_scores(frame, league['teams'], now)
+        attacks[code] = strength(frame, league['teams'], now)
         histories[code] = {}
         for stat, lines in LINES.items():
             history = History(lines)
@@ -207,6 +209,7 @@ def build(refresh=False, holdout=None):
                     league["id"], {"slug": league["slug"], "markets": {}}
                 )
                 entry["scores"] = scores[code]
+                entry["attack"] = attacks[code]
                 entry["markets"][stat] = snap
     if not data:
         raise ValueError("No current statistics")

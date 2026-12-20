@@ -12,6 +12,7 @@
     ]
   },
   "schedules": {
+    "stars-audit": { "task": "stars", "cron": "*/5 * * * *" },
     "match-archive": {
       "task": "capture",
       "cron": "*/10 * * * *"

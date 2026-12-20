@@ -27,7 +27,7 @@ const makeForecast=async (kind,id)=>id==='999'?null:{picks:[{label:'A',reason:'a
 const records=readFileSync('tgcloud/lib/records.js','utf8').replace(/^import .*;/gm,'').replace('export ','');
 const TestDate=class extends Date {static now(){return clock.now()}};
 const publish=new Function('db','Date',records+';return publish')(db,TestDate);
-const endpoint = new Function('allowed','accept','policy','agreement','version','refreshArchive','publicCalendar','finals','iceSnapshot','cyber','balanceSQL','newInvoice','checkInvoice','api','postOperation','cache','db','EndpointError','makeForecast','publish','Date',source.replace(/^import .*;/gm,'').replace('export default','return'))(allowed,accept,policy,agreement,version,refreshArchive,publicCalendar,{},null,[],balanceSQL,newInvoice,checkInvoice,{createInvoiceLink:async p=>'https://t.me/$'+p.payload},postOperation,{get:async()=>null},db,Error,makeForecast,publish,TestDate);
+const endpoint = new Function('allowed','accept','policy','agreement','version','refreshArchive','publicCalendar','finals','iceSnapshot','cyber','sealed','balanceSQL','newInvoice','checkInvoice','api','postOperation','cache','db','EndpointError','makeForecast','publish','Date',source.replace(/^import .*;/gm,'').replace('export default','return'))(allowed,accept,policy,agreement,version,refreshArchive,publicCalendar,{},null,[],[],balanceSQL,newInvoice,checkInvoice,{createInvoiceLink:async p=>'https://t.me/$'+p.payload},postOperation,{get:async()=>null},db,Error,makeForecast,publish,TestDate);
 const rawCall=(id,input={})=>endpoint(input,{initData:{user:{id,first_name:'Test'}}});
 const call=async(id,input={})=>{
  if(!await allowed(db,id))await accept(db,id,'test');
@@ -332,4 +332,48 @@ test('esports uses the same server wallet and never charges a live game',async()
  assert.equal((await call(id,{...request,buy:true})).paid,120);
  assert.equal((await call(id,{...request,buy:true})).paid,0);
  assert.equal((await call(id)).stats.balance,0);
+});
+
+import {reconcile,reconcilePayment} from '../tgcloud/lib/reconcile.js';
+test('the bot ledger restores a missed Stars receipt once, validates the buyer and tracks refunds',async()=>{
+ const id=732100;
+ await call(id);
+ const {key}=await newInvoice(db,id,200);
+ const tx={id:'telegram-stars-paid',amount:100,source:{type:'user',transaction_type:'invoice_payment',user:{id},invoice_payload:key}};
+ assert.equal(await reconcilePayment(db,tx),false);
+ await checkout({from:{id},id:'recover',currency:'XTR',total_amount:100,invoice_payload:key},
+   {db,api:{answerPreCheckoutQuery:({ok})=>assert.ok(ok)}});
+ for(const change of [{amount:50},{amount:-100},{source:{...tx.source,user:{id:id+1}}},
+   {source:{...tx.source,transaction_type:'gift_purchase'}},{source:{...tx.source,invoice_payload:'unrelated'}}]){
+   assert.equal(await reconcilePayment(db,{...tx,...change}),false);
+ }
+ const kv=new Map(),api={getStarTransactions:async()=>({transactions:[tx]}),getMyStarBalance:async()=>({amount:100})};
+ assert.equal(await reconcile(db,api,kv),1);
+ assert.equal(await reconcile(db,api,kv),0);
+ assert.equal(kv.get('stars:balance').amount,100);
+ assert.equal((await checkInvoice(db,id,key)).balance,320);
+ const refund={id:tx.id,amount:-100,receiver:{...tx.source,invoice_payload:undefined}};
+ assert.equal(await reconcilePayment(db,refund),true);
+ assert.equal(await reconcilePayment(db,tx),false);
+ assert.equal((await checkInvoice(db,id,key)).balance,120);
+});
+
+test('bulk archive recovers 130 sealed pregame pairs without overwriting existing results',async()=>{
+ const now=epoch,kick=epoch-1000000,made=kick-600000;
+ const build=(i)=>({key:'football:'+(740000+i),made,report:{kick,home:'11',away:'22',
+    picks:[{family:'total',direction:1,line:2.5},{family:'result',key:'home'}]}});
+ const valid=Array.from({length:130},(_,i)=>build(i));
+ const sealed=[...valid,{...build(130),made:kick}];
+ const finals=Object.fromEntries(sealed.map(({key},i)=>[key,[kick+(i===0?300000:0),['11','22'],[i%2,0]]]));
+ await refreshArchive(db,null,now,{sealed,finals});
+ const first=db.get("SELECT * FROM archive WHERE key='football:740000'",{});
+ assert.equal(first.verdict,0);
+ assert.equal(first.kick,kick+300000);
+ assert.equal(JSON.parse(first.report).kick,kick);
+ assert.equal(db.get("SELECT count(*) n FROM archive WHERE key LIKE 'football:740%' AND verdict IS NOT NULL",{}).n,130);
+ const results=(await call(998011,{action:'results'})).results.filter(r=>r.key.startsWith('football:740'));
+ assert.equal(results.length,130);
+ assert.equal(results.filter(r=>r.verdict===1).length,65);
+ await refreshArchive(db,null,now,{sealed,finals:{[first.key]:[kick,['11','22'],[5,0]]}});
+ assert.equal(db.get("SELECT verdict FROM archive WHERE key='football:740000'",{}).verdict,0);
 });

@@ -34,6 +34,21 @@ export function collectFinals(feeds,now,finals={}){
   return finals;
 }
 
+export function completeStats(final,id,{header,boxscore}){
+  const [kick,ids,,stats]=final,c=header?.competitions?.[0];
+  if(String(header?.id)!==id||!stats||Date.parse(c?.date)!==kick||!c.status?.type?.completed||
+     c.status.type.state!=='post'||(c.status.period??(c.status.type.name==='STATUS_FULL_TIME'?2:null))!==2)return false;
+  const before=stats.flat().filter(x=>x==null).length;
+  ids.forEach((team,i)=>{
+    const rows=boxscore?.teams?.find(t=>String(t.team?.id)===team)?.statistics;
+    ['wonCorners','shotsOnTarget','yellowCards'].forEach((name,j)=>{
+      const s=rows?.find(x=>x.name===name),n=s?.value??s?.displayValue;
+      if(stats[i][j]==null&&/^\d+$/.test(String(n)))stats[i][j]=Number(n);
+    });
+  });
+  return stats.flat().filter(x=>x==null).length<before;
+}
+
 export async function collectRecap(leagues,now=Date.now(),finals={}){
   const date=i=>new Date(now-i*day).toISOString().slice(0,10).replace(/-/g,'');
   const jobs=[];
@@ -61,6 +76,21 @@ export async function collectRecap(leagues,now=Date.now(),finals={}){
   }
   await Promise.all(Array.from({length:6},worker));
   const rows=collectFinals(feeds.filter(Boolean),now,finals);
+  const missing=Object.entries(rows).filter(([key,[, , ,stats]])=>key.startsWith('football:')&&stats?.flat().includes(null));
+  let i=0,filled=0;
+  const deadline=Date.now()+45000;
+  async function fill(){
+    while(i<missing.length&&Date.now()<deadline){
+      const [key,final]=missing[i++],id=key.split(':')[1];
+      try{
+        const resp=await fetch('https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary?event='+id,{signal:AbortSignal.timeout(4500)});
+        if(resp.ok&&completeStats(final,id,await resp.json()))filled++;
+      }catch{ /* Try again from the scheduled live feed. */ }
+    }
+  }
+  await Promise.all(Array.from({length:6},fill));
+  console.log('Additional final statistics',filled,'of',missing.length);
+
   console.log('Final scores',Object.keys(rows).length,'unavailable feeds',failed);
   return rows;
 }

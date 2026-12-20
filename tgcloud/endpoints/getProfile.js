@@ -1,5 +1,5 @@
 import {refreshArchive} from '../lib/recap.js';
-import {finals,khl as iceSnapshot,cyber} from '../lib/snapshots.js';
+import {finals,khl as iceSnapshot,cyber,sealed} from '../lib/snapshots.js';
 import {publicCalendar} from '../lib/esports.js';
 import {allowed,accept,version,policy,agreement} from '../lib/privacy.js';
 import { newInvoice, checkInvoice } from '../lib/payments.js';
@@ -169,9 +169,15 @@ export default async function (input, ctx) {
   if(action==='checkInvoice')return {authenticated:true,user,...await checkInvoice(db,u.id,input.order)};
   if (action==='day')return operation(input,user,now);
   if (action==='results'){
-    await refreshArchive(db,cache,now,{finals,khl:iceSnapshot,cyber});
-    const rows=await db.all('SELECT key,kick,verdict FROM archive WHERE made<kick AND kick BETWEEN :from AND :now',
-      {':from':now-3*86400000,':now':now});
+    await refreshArchive(db,cache,now,{finals,khl:iceSnapshot,cyber,sealed});
+    const rows=[];
+    for(;;){
+      const page=await db.all('SELECT key,kick,verdict FROM archive WHERE made<kick AND kick BETWEEN :from AND :now AND key>:last ORDER BY key LIMIT 80',
+        {':from':now-3*86400000,':now':now,':last':rows.at(-1)?.key||''});
+      if(!page.length)break;
+      rows.push(...page);
+      if(page.length<80)break;
+    }
     return {authenticated:true,user,results:rows};
   }
   if(action==='feeds'){

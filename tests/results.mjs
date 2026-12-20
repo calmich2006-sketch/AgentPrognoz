@@ -116,3 +116,22 @@ test('ESPN collection uses a single date per request for NHL and extra leagues',
   assert.equal(requests.filter(u=>u.pathname.includes('/soccer/eng.1/')).length,4);
  }finally{globalThis.fetch=original}
 });
+
+import {grade} from '../tgcloud/lib/recap.js';
+import {completeStats} from '../scripts/recap.mjs';
+test('corrected time requires a genuine pair before both starts, never a later forecast',()=>{
+ const kick=Date.now()-4000000;
+ const row={kick,made:kick-10000,report:JSON.stringify({...report,kick})};
+ assert.equal(grade(row,kick-20000,()=>1),null);
+ assert.equal(grade(row,kick+4*3600000,()=>1),null);
+ assert.equal(grade(row,kick+300000,r=>outcome(r,'football',{...game,competitors:game.competitors.slice(1)})),null);
+});
+test('summary supplements missing yellow cards by team id, preserving zero and existing counts',()=>{
+ const final=[1000,['1','2'],[0,0],[[0,5,null],[7,3,null]]];
+ const summary={header:{id:'10',competitions:[{date:new Date(1000).toISOString(),
+  status:{type:{completed:true,state:'post',name:'STATUS_FULL_TIME'}}}]},
+  boxscore:{teams:['2','1'].map(id=>({team:{id},statistics:[{name:'yellowCards',displayValue:id},{name:'wonCorners',value:8}]}))}};
+ assert.equal(completeStats(final,'wrong',summary),false);
+ assert.equal(completeStats(final,'10',summary),true);
+ assert.deepEqual(final[3],[[0,5,1],[7,3,2]]);
+});
