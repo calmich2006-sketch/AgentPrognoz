@@ -61,7 +61,7 @@ export function outcome(report,kind,comp,box=[]){
     }
     return direction*(count-line)>0;
   });
-  return result.includes(true)?1:result.length===2&&result.every(v=>v===false)?0:null;
+  return result.includes(true)?1:result.length>0&&result.every(v=>v===false)?0:null;
 }
 // Recheck only the actual saved picks when a feed was delayed at full time.
 export function confirmedResult(row,final){

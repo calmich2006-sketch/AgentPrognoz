@@ -1,7 +1,5 @@
-// Separate historical check for fixtures with no pre-match publication.
-// Only previous fixtures feed the model. Never write these picks to archive.
-import {predictions} from '../tgcloud/lib/forecast.js';
-import {regulation,outcome} from '../tgcloud/lib/results.js';
+// Collect final scores only. The scheduler grades immutable pre-match picks.
+import {regulation} from '../tgcloud/lib/results.js';
 
 const day=86400000;
 function finalEvent(kind,e){
@@ -27,56 +25,19 @@ function finalEvent(kind,e){
   return {kind,id:String(e.id),kick,ids,score,stats};
 }
 
-export function replay({kind,id,kick,ids},history){
-  // Use only match identity and kickoff, deliberately ignoring current
-  // form, odds, standings, match statistics and final scores.
-  const sides=ids.map((team,i)=>{
-    const prior=(history.get(kind+':'+team)||[]).filter(g=>g.id!==id&&g.kick<kick-6*3600000&&g.kick>=kick-28*day).slice(-5);
-    const form=prior.map(g=>g.gf>g.ga?'W':g.gf<g.ga?'L':'D').join('');
-    const wins=form.split('W').length-1,draws=form.split('D').length-1,losses=prior.length-wins-draws;
-    const record=kind==='football'?[wins,draws,losses]:[wins,losses,draws];
-    return {name:i?'{away}':'{home}',id:team,form,record:record.join('-'),prior};
-  });
-  const [home,away]=sides;
-  const mean=(team,field)=>team.prior.reduce((s,g)=>s+Math.min(g[field],kind==='football'?5:8),0)/team.prior.length;
-  const rates=sides.every(s=>s.prior.length>=3)?
-    [(mean(home,'gf')+mean(away,'ga'))/2,(mean(away,'gf')+mean(home,'ga'))/2]:null;
-  const picks=predictions({kind,home,away,date:new Date(kick).toISOString(),prices:[],rates});
-  return {picks,home:ids[0],away:ids[1],samples:sides.map(s=>s.prior.length)};
-}
-
-export function buildRecap(feeds,now,finals={}){
-  const games=new Map(),history=new Map(),rows=[];
+export function collectFinals(feeds,now,finals={}){
   for(const [kind,events] of feeds)for(const e of events){
     const game=finalEvent(kind,e);
-    if(game&&game.kick<now)games.set(kind+':'+game.id,game);
+    if(game&&game.kick<now&&game.kick>=now-3*day)
+      finals[kind+':'+game.id]=[game.kick,game.ids,game.score,game.stats];
   }
-  for(const game of [...games.values()].sort((a,b)=>a.kick-b.kick)){
-    const {kind,id,kick,ids,score}=game;
-    if(kick>=now-3*day){
-      // Keep regulation scores separate from the historical simulation.
-      // These independently confirm any ungraded pre-kickoff archive rows.
-      finals[kind+':'+id]=[kick,ids,score,game.stats];
-      const report=replay(game,history);
-      const c={status:{type:{completed:true,state:'post'},period:kind==='football'?2:3},
-        competitors:ids.map((team,i)=>({homeAway:i?'away':'home',id:team,score:score[i]}))};
-      const verdict=outcome(report,kind,c);
-      if(verdict!==null&&report.picks.length===2)rows.push({key:kind+':'+id,kick,ids,verdict,
-        labels:report.picks.map(p=>p.label),samples:report.samples});
-    }
-    ids.forEach((team,i)=>{
-      const key=kind+':'+team;
-      if(!history.has(key))history.set(key,[]);
-      history.get(key).push({id,kick,gf:score[i],ga:score[1-i]});
-    });
-  }
-  return rows;
+  return finals;
 }
 
 export async function collectRecap(leagues,now=Date.now(),finals={}){
   const date=i=>new Date(now-i*day).toISOString().slice(0,10).replace(/-/g,'');
   const jobs=[];
-  for(let i=0;i<33;i++){
+  for(let i=0;i<4;i++){
     jobs.push(['football','soccer/all',date(i)]);
     jobs.push(['hockey','hockey/nhl',date(i)]);
   }
@@ -99,7 +60,7 @@ export async function collectRecap(leagues,now=Date.now(),finals={}){
     }
   }
   await Promise.all(Array.from({length:6},worker));
-  const rows=buildRecap(feeds.filter(Boolean),now,finals);
-  console.log('Historical checks',rows.length,'unavailable feeds',failed);
+  const rows=collectFinals(feeds.filter(Boolean),now,finals);
+  console.log('Final scores',Object.keys(rows).length,'unavailable feeds',failed);
   return rows;
 }

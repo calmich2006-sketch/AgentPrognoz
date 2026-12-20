@@ -32,7 +32,7 @@ test('previously stored labels can be evaluated without recreating a pre-match p
 
 import {readFileSync} from 'node:fs';
 import {regulation,confirmedResult} from '../tgcloud/lib/results.js';
-import {buildRecap,replay} from '../scripts/recap.mjs';
+import {collectFinals} from '../scripts/recap.mjs';
 
 test('recover regulation goals from verified timelines and ignore shootouts',()=>{
  const c=structuredClone(game);
@@ -55,43 +55,41 @@ test('confirmed scores grade the original report with matching identities only',
  assert.equal(confirmedResult(row,[11,['1','2'],[1,0]]),null);
 });
 
-test('historical replay excludes current and future information and live matches',()=>{
- const now=Date.now(),kick=now-10800000;
- const args={id:'4242',kind:'football',kick,ids:['1','2']};
- const history=new Map([['football:1',[{id:'0',gf:3,ga:0,kick:kick-86400000}]]]);
- const first=replay(args,history);
- history.get('football:1').push({id:'later',gf:0,ga:5,kick:kick+86400000});
- const second=replay({...args,score:[7,0],odds:[1.6],form:'WWWWW'},history);
- assert.deepEqual(second.picks.map(p=>p.label),first.picks.map(p=>p.label));
- assert.deepEqual(second.samples,[1,0]);
- const final={id:'4242',date:new Date(kick).toISOString(),competitions:[game]};
+test('final data contains no retrospective predictions',()=>{
+ const now=Date.now();
+ const final={id:'4242',date:new Date(now-10800000).toISOString(),competitions:[game]};
  const live=structuredClone(final);
  live.id='4243';live.competitions[0].status.type={state:'in'};
- const rows=buildRecap([['football',[live,final,final]]],now);
- assert.equal(rows.length,1);
- assert.equal(rows[0].key,'football:4242');
- assert.equal(rows[0].labels.length,2);
+ const rows=collectFinals([['football',[live,final,final]]],now);
+ assert.deepEqual(Object.keys(rows),['football:4242']);
+ assert.deepEqual(rows['football:4242'][2],[0,1]);
+ assert.ok(!JSON.stringify(rows).includes('picks'));
 });
 
-test('unpaid matches use the same archive with separate historical counts',()=>{
+test('daily percentage excludes pending legs and post-kickoff submissions',()=>{
  const html=readFileSync('public/index.html','utf8');
  new Function(html.split('<script>').at(-1).split('</script>')[0]);
- const e={date:'2026-12-19T13:00Z',completed:true,day:'20261219',home:{id:'1'},away:{id:'2'}};
- const weekly=['a','b','c','d','e'].map(key=>({...e,key,live:key==='e'}));
+ const day='20261219',base={day,made:1,firstKick:2,secondKick:3,a:1,b:1};
  const body=html.slice(html.indexOf('const settled=new Map()'),html.indexOf('const inProgress='));
- const api=new Function('weekly','forecastKey',body+';return {settled,historical,dayStats,resultKey,resultOf}')(weekly,e=>e.key);
- for(const game of weekly)api.historical.set(api.resultKey(game),{ids:['1','2'],verdict:1});
- api.settled.set(api.resultKey(weekly[0]),0);
- api.settled.set(api.resultKey(weekly[1]),1);
- api.settled.set(api.resultKey(weekly[2]),null);
- const stats=api.dayStats(e.day);
- assert.deepEqual(stats.real,{count:2,wins:1,percent:'50%'});
- assert.equal(stats.retro.count,1);
- assert.equal(stats.pending,1);
- assert.equal(stats.total,4);
- assert.equal(api.resultOf(weekly[4]),undefined);
+ const stats=new Function('rows','day',body+';dailySlips=rows;return dayStats(day)')(
+   [base,{...base,b:0},{...base,b:null},{...base,made:2},{...base,day:'20261218'}],day);
+ assert.equal(stats.percent,'50%');assert.equal(stats.count,2);assert.equal(stats.pending,1);
 });
 
+import {schedule,khlHeader} from '../tgcloud/lib/khl.js';
+test('KHL uses regulation periods, provider identity and no upcoming scores in form',()=>{
+ const now=Date.now(),event={khl_id:902376,game_state_key:'finished',start_at:now-7200000,
+  team_a:{khl_id:7,name:'Спартак'},team_b:{khl_id:8,name:'СКА'},score:'3:2',
+  scores:{first_period:'0:2',second_period:'1:0',third_period:'1:0',overtime:'1:0'}};
+ const header=khlHeader(event);
+ assert.equal(header.id,'98902376');
+ assert.deepEqual(regulation('hockey',header.competitions[0]),[2,2]);
+ const games=[0,1,2].map(n=>({event:{...event,start_at:event.start_at-86400000*n,khl_id:902376+n}}));
+ games.push({event:{...event,khl_id:902379,start_at:now+3600000,game_state_key:'not_yet_started'}});
+ const next=schedule([[12,games]],now).rows.at(-1);
+ assert.deepEqual(next.rates,[2,2]);
+ assert.equal(next.competitions[0].status.type.state,'pre');
+});
 test('ESPN collection uses a single date per request for NHL and extra leagues',async()=>{
  const {collectRecap}=await import('../scripts/recap.mjs');
  const original=globalThis.fetch,requests=[];
@@ -102,7 +100,7 @@ test('ESPN collection uses a single date per request for NHL and extra leagues',
   };
   await collectRecap(['eng.1'],Date.parse('2026-12-20T08:00:00Z'));
   assert.ok(requests.every(u=>/^\d{8}$/.test(u.searchParams.get('dates'))));
-  assert.equal(requests.filter(u=>u.pathname.includes('/hockey/nhl/')).length,33);
+  assert.equal(requests.filter(u=>u.pathname.includes('/hockey/nhl/')).length,4);
   assert.equal(requests.filter(u=>u.pathname.includes('/soccer/eng.1/')).length,4);
  }finally{globalThis.fetch=original}
 });

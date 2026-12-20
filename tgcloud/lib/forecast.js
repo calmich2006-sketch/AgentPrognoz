@@ -160,6 +160,20 @@ function predictions(e,leagueData,statData){
   const sum=grid.reduce((total,c)=>total+c.p,0);
   for(const c of grid)c.p/=sum;
   const chance=test=>grid.reduce((total,c)=>total+(test(c.h,c.g)?c.p:0),0);
+  // Small venue samples provide context, not a substitute for the
+  // model's probability. Keep the time and identity checks explicit.
+  const snapshot=Date.parse(statData?.created),now=Date.now();
+  const history=!hockey&&!e.live&&snapshot<=now+300000&&snapshot>now-36*3600000&&snapshot<Date.parse(e.date)
+    ?statData.leagues?.[e.competitionId]?.scores:null;
+  // The reliability adjustment ranks candidates only. Published probabilities
+  // still come from the joint distribution, avoiding double-counting form.
+  function reliability(test,p){
+    if(!test||!history)return 0;
+    const samples=[history[e.home.id]?.[0],history[e.away.id]?.[1]];
+    if(!samples.every(rows=>rows?.length>=3))return 0;
+    const [h,a]=samples.map(rows=>(rows.filter(([x,y])=>test(x,y)).length+6*p)/(rows.length+6));
+    return .18*((a+h)/2-p)-.10*Math.abs(h-a);
+  }
   const options=[];
   function add(family,key,line,label,test,estimate){
     const gridChance=test?chance(test):null;
@@ -170,7 +184,8 @@ function predictions(e,leagueData,statData){
     const dec=price?.dec??Math.round(100/probability)/100;
     if(!Number.isFinite(dec)||dec<=1)return;
     // Probability dominates. The capped price bonus avoids chasing long shots.
-    const score=probability+(price ? .01+.05*Math.log(Math.min(dec,3)/1.5) : 0);
+    const priceBonus=price ? .008+.025*Math.log(Math.min(dec,3)/1.5) : 0;
+    const score=probability+reliability(test,probability)+priceBonus;
     const direction=key.endsWith('over')?1:key.endsWith('under')?-1:0;
     options.push({family,key,line,label,test,gridChance,probability,dec,estimated:!price,score,direction});
   }
@@ -227,11 +242,12 @@ function predictions(e,leagueData,statData){
   for(let i=0;i<options.length;i++)for(const other of options.slice(i+1)){
     const first=options[i];
     if(first.family===other.family)continue;
-    let conflict=0;
+    let conflict=0,redundancy=0;
     if(first.test&&other.test){
       const joint=chance((h,g)=>first.test(h,g)&&other.test(h,g));
       if(joint<=0)continue;
       conflict=Math.max(0,first.gridChance*other.gridChance-joint);
+      redundancy=Math.max(0,joint/Math.min(first.gridChance,other.gridChance)-.85);
     }
     const items=[first,other];
     const likely=items.filter(o=>o.probability>=.50);
@@ -239,7 +255,7 @@ function predictions(e,leagueData,statData){
     // Two goal totals in the same direction often describe the same
     // scenario. Prefer another comparably likely market, symmetrically.
     const repeated=first.test&&other.test&&first.direction&&first.direction===other.direction;
-    const rank=10*likely.length+3*target.length+first.score+other.score-1.6*conflict-(repeated ? .09 : 0);
+    const rank=10*likely.length+3*target.length+first.score+other.score+.25*Math.min(first.score,other.score)-1.6*conflict-.35*redundancy-(repeated ? .09 : 0);
     pairs.push({items,rank});
   }
   const best=pairs.sort((a,b)=>b.rank-a.rank)[0];
@@ -247,11 +263,6 @@ function predictions(e,leagueData,statData){
   const percent=p=>Math.round(p*100)+'%';
   const count=(n,forms)=>n+' '+forms[n%100>=11&&n%100<=14?2:n%10===1?0:n%10>=2&&n%10<=4?1:2];
   const noun=hockey?['шайба','шайбы','шайб']:['гол','гола','голов'];
-  // Small venue samples provide context, not a substitute for the
-  // model's probability. Keep the time and identity checks explicit.
-  const snapshot=Date.parse(statData?.created),now=Date.now();
-  const history=!hockey&&!e.live&&snapshot<=now+300000&&snapshot>now-36*3600000&&snapshot<Date.parse(e.date)
-    ?statData.leagues?.[e.competitionId]?.scores:null;
   function venueContext(p){
     const counts=[history?.[e.home.id]?.[0],history?.[e.away.id]?.[1]].map(rows=>
       rows?.length>=3?rows.filter(([h,a])=>p.test(h,a)).length+' из '+rows.length:null);
@@ -316,12 +327,19 @@ function predictions(e,leagueData,statData){
     const total=p.family==='total',home=p.family==='home';
     const side=total?'на обе команды':home?'у хозяев':'у гостей';
     const target=limit===0?(total?'Здесь нужна нулевая ничья':home?'Думаю, хозяева не забьют':'Думаю, гости не забьют'):'Мой ориентир — '+(over?'минимум ':'максимум ')+count(limit,noun)+' '+side;
-    const examples=grid.filter(c=>p.test(c.h,c.g)).sort((l,r)=>r.p-l.p).slice(0,2);
-    const scores=examples.map(c=>c.h+':'+c.g).join(' и ');
-    const detail=formText||('Среди подходящих счетов модель чаще всего даёт '+scores+'. ');
-    return target+'. '+detail+'Оцениваю вероятность в '+probabilityText+'.';
+    const n=(h,g)=>total?h+g:home?h:g;
+    const border=chance((h,g)=>n(h,g)===limit);
+    const average=grid.reduce((sum,c)=>sum+n(c.h,c.g)*c.p,0);
+    const unit=hockey?'шайбы':'гола';
+    const detail=formText||('Средняя ожидаемая результативность '+(total?'обеих команд':home?'хозяев':'гостей')+' — '+average.toFixed(1).replace('.',',')+' '+unit+'. ');
+    const edge=limit===0?'Даже одно попадание в ворота изменит исход. ':
+      'В '+percent(border)+' сценариев получается ровно '+count(limit,noun)+'. '+(over?'Если забьют меньше, этого уже не хватит. ':'Если забьют больше, прогноз не пройдёт. ');
+    return target+'. '+detail+edge+'Шанс прохода оцениваю в '+probabilityText+'.';
   }
-  return best.items.sort((a,b)=>b.probability-a.probability).map(p=>({...p,reason:explain(p)}));
+  const sparse=!history&&!model.hasForm&&!e.rates?.length&&!quotes.length&&!calibrated;
+  return best.items.sort((a,b)=>b.probability-a.probability).map(p=>({...p,reason:explain(p)+
+    (sparse&&p.test?' Свежих данных о командах мало, поэтому уверенность ограничена. ':'')}));
+
 }
 
 export {predictions,prices,statMarkets,leagueMarkets,recordRate,recentRates};

@@ -62,3 +62,18 @@ export const archive = table('archive', {
   report: text('report').notNull(),
   verdict: integer('verdict')
 }, t => ({ byDate: index('archive_date').on(t.kick) }));
+
+// Two immutable pre-match selections, graded separately from match cards.
+export const slips = table('slips', {
+  key: text('key').primaryKey(),
+  day: text('day').notNull(),
+  made: integer('made').notNull(),
+  firstKey: text('firstKey').notNull(),
+  secondKey: text('secondKey').notNull(),
+  firstKick: integer('firstKick').notNull(),
+  secondKick: integer('secondKick').notNull(),
+  legA: text('legA').notNull(),
+  legB: text('legB').notNull(),
+  a: integer('a'),
+  b: integer('b')
+}, t => ({ byDay: index('slips_day').on(t.day) }));

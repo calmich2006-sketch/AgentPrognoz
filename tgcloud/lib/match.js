@@ -1,6 +1,6 @@
-import { fetch } from 'sdk';
+import { cache, fetch } from 'sdk';
 import { predictions, prices, recentRates } from './forecast.js';
-import { epl, stats } from './snapshots.js';
+import { epl, stats, khl } from './snapshots.js';
 
 // An event ID identifies the match. The date only locates a fallback feed. The server verifies the
 // fixture, score and markets, and never accepts client-supplied probabilities.
@@ -20,14 +20,18 @@ export function fromSummary(data,kind,rawId,now){
   const home=side('home'),away=side('away');
   if(!home||!away||home.id===away.id)return null;
   const e={kind,rawId,home,away,date:c.date,competitionId:header.league?.id};
-  e.rates=recentRates(data,e);
+  e.rates=header.rates||recentRates(data,e);
   const odds=[data.pickcenter,data.odds,c.odds].filter(Array.isArray).flat().slice(0,20);
   e.prices=prices({odds},e);
-  const picks=predictions(e,epl,stats).map(({label,dec,estimated,reason,key,line,family,direction})=>({label,dec,estimated,reason,key,line,family,direction}));
-  return picks.length===2?{picks,live:false,kick,home:home.id,away:away.id}:null;
+  const picks=predictions(e,epl,stats).map(({label,dec,estimated,reason,key,line,family,direction,probability,score})=>({label,dec,estimated,reason,key,line,family,direction,probability,score}));
+  return picks.length===2?{picks,evidence:!!(e.rates?.length||home.record&&away.record||e.prices.length>=2||picks.some(p=>/ из \d+/.test(p.reason))),live:false,kick,home:home.id,away:away.id}:null;
 }
 
 export async function makeForecast(kind,rawId,date){
+  if(kind==='hockey'&&/^98\d{6,8}$/.test(rawId)){
+    const header=(await cache.get('khl')||khl).rows.find(h=>h.id===rawId);
+    return fromSummary({header},kind,rawId,Date.now());
+  }
   const path=kind==='football'?'soccer/all':'hockey/nhl';
   for(const host of ['site.api.espn.com','site.web.api.espn.com']){
     try{
