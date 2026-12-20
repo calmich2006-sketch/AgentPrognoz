@@ -167,7 +167,7 @@ export default async function (input, ctx) {
   }
   if (action==='demo'||action==='day')return operation(input,user,owner,now);
   if (action==='results'){
-    const rows=await db.all('SELECT key,kick,verdict FROM archive WHERE verdict IS NOT NULL AND kick BETWEEN :from AND :now',
+    const rows=await db.all('SELECT key,kick,verdict FROM archive WHERE made<kick AND kick BETWEEN :from AND :now',
       {':from':now-3*86400000,':now':now});
     return {authenticated:true,user,results:rows};
   }

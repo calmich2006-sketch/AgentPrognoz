@@ -1,8 +1,8 @@
 import {cache,db,fetch,tasks} from 'sdk';
-import {leagues} from '../lib/snapshots.js';
+import {leagues,finals} from '../lib/snapshots.js';
 import {fromSummary} from '../lib/match.js';
 import {publish} from '../lib/records.js';
-import {outcome,legacyPick} from '../lib/results.js';
+import {confirmedResult,outcome,legacyPick} from '../lib/results.js';
 
 const root='https://site.api.espn.com/apis/site/v2/sports/';
 const paths={football:'soccer/all',hockey:'hockey/nhl'};
@@ -24,12 +24,14 @@ function compact(event){
     return row;
   });
   return {id:event.id,league:{id:event.uid?.match(/~l:(\d+)/)?.[1]},
-    competitions:[{id:c.id,date:c.date||event.date,status:c.status||event.status,competitors,odds}]};
+    competitions:[{id:c.id,date:c.date||event.date,status:c.status||event.status,competitors,odds,
+      details:c.status?.period>2?c.details?.map(({team,scoringPlay,shootout,clock,ownGoal})=>
+        ({team:{id:team?.id},scoringPlay,shootout,clock,ownGoal})):undefined}]};
 }
 
 async function collect(kind,day,slug){
   const path=slug?'soccer/'+slug:paths[kind];
-  const response=await fetch(root+path+'/scoreboard?limit=500&dates='+day);
+  const response=await fetch(root+path+'/scoreboard?dates='+day+'&limit=500');
   if(!response.ok)throw Error('Scoreboard '+response.status);
   const {events}=await response.json();
   if(!events?.length)return;
@@ -45,7 +47,7 @@ async function collect(kind,day,slug){
     const key=item.key.slice(item.key.indexOf(':')+1);
     if(!candidates.has(key)||index.has(key))continue;
     const saved=JSON.parse(item.payload);
-    if(saved.picks[0]?.family||saved.live||saved.kick<=item.updated||saved.picks.length!==2)continue;
+    if(saved.live||!Number.isFinite(saved.kick)||saved.kick<=item.updated||saved.picks?.length!==2)continue;
     saved.picks=saved.picks.map(legacyPick);
     if(saved.picks.includes(null))continue;
     await db.run('INSERT INTO archive(key,kick,made,report) VALUES(:key,:kick,:made,:report) ON CONFLICT(key) DO NOTHING',
@@ -88,17 +90,37 @@ async function processGame(kind,header){
     {':key':key,':kick':row.kick,':verdict':verdict});
 }
 
+async function confirmPending(now){
+  const rows=await db.all('SELECT key,kick FROM archive WHERE made<kick AND verdict IS NULL AND kick BETWEEN :from AND :now',
+    {':from':now-3*86400000,':now':now});
+  const candidates=rows.filter(r=>finals[r.key]?.[0]===r.kick);
+  if(!candidates.length)return;
+  // Rotate through unresolved markets so missing statistics cannot block the queue.
+  const start=Math.floor(now/600000)*11%candidates.length;
+  for(const {key,kick} of [...candidates.slice(start),...candidates.slice(0,start)].slice(0,11)){
+    const row=await db.get('SELECT key,kick,report FROM archive WHERE key=:key AND verdict IS NULL',{':key':key});
+    if(!row)continue;
+    const verdict=confirmedResult(row,finals[key]);
+    if(verdict!==null)await db.run('UPDATE archive SET verdict=:v WHERE key=:key AND kick=:kick AND verdict IS NULL',
+      {':v':verdict,':key':key,':kick':kick});
+  }
+}
+
 export default async function(input){
   if(!input?.kind){
     const now=Date.now(),offset=[0,-1,1,0,-1,-2][Math.floor(now/600000)%6];
     const day=new Date(now+offset*86400000).toISOString().slice(0,10).replace(/-/g,'');
     for(const kind of Object.keys(paths))await tasks.enqueue('capture',{kind,day});
+    // ESPN groups fixtures by Eastern day, which often differs from UTC.
+    const current=new Date(now-5*3600000).toISOString().slice(0,10).replace(/-/g,'');
+    if(current!==day)for(const kind of Object.keys(paths))await tasks.enqueue('capture',{kind,day:current});
     // ESPN's global board omits some competitions. Cover each extra
     // league regularly, including late kickoffs across day boundaries.
     const stamp=i=>new Date(now+i*86400000).toISOString().slice(0,10).replace(/-/g,'');
     const range=stamp(-2)+'-'+stamp(1);
     for(let i=Math.floor(now/600000)%12;i<leagues.length;i+=12)
       await tasks.enqueue('capture',{kind:'football',slug:leagues[i],day:range});
+    await confirmPending(now);
     return;
   }
   const {kind,day,prefix,offset,size}=input;

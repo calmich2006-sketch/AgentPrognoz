@@ -10,13 +10,34 @@ function goals(side,kind,status){
   if(kind==='football'&&(status.period>2||/EXTRA|PENAL|SHOOTOUT|AET/i.test(status.type.name+' '+status.type.shortDetail)))return null;
   return number(side.score);
 }
+// A full-time penalty shoot-out can follow 90 or 120 minutes.
+// Use the timeline only if it reconciles with both final scores.
+export function regulation(kind,comp){
+  const teams=['home','away'].map(k=>comp.competitors?.find(t=>t.homeAway===k));
+  if(teams.some(t=>!t))return null;
+  const scores=teams.map(t=>goals(t,kind,comp.status));
+  if(!scores.includes(null))return scores;
+  if(kind!=='football'||!comp.details?.length)return null;
+  const ids=teams.map(t=>String(t.team?.id||t.id));
+  const all=[0,0],normal=[0,0];
+  for(const d of comp.details){
+    if(!d.scoringPlay||d.shootout)continue;
+    const i=ids.indexOf(String(d.team?.id));
+    const time=String(d.clock?.displayValue||'').match(/^(\d+)'/);
+    if(i<0||!time||d.ownGoal)return null;
+    all[i]++;
+    if(+time[1]<=90)normal[i]++;
+  }
+  return all.every((n,i)=>n===number(teams[i].score))?normal:null;
+}
 export function outcome(report,kind,comp,box=[]){
   const status=comp?.status;
   if(!status?.type?.completed||status.type.state!=='post'||/CANCEL|ABANDON|VOID|POSTPON|AWARD/.test(status.type.name))return null;
   const teams=['home','away'].map(k=>comp.competitors?.find(t=>t.homeAway===k));
   if(teams.some((t,i)=>!t||String(t.team?.id||t.id)!==String(i?report.away:report.home)))return null;
-  const [a,b]=teams.map(t=>goals(t,kind,status));
-  if(a===null||b===null)return null;
+  const score=regulation(kind,comp);
+  if(!score)return null;
+  const [a,b]=score;
   const result=report.picks.map(({family,key,line,direction})=>{
     if(family==='result'){
       return ({'home':a>b,'away':a<b,'draw':a===b,'1X':a>=b,'X2':b>=a,'12':a!==b,
@@ -26,6 +47,7 @@ export function outcome(report,kind,comp,box=[]){
     if(!Number.isFinite(line)||!direction)return null;
     let count=({total:a+b,home:a,away:b})[family];
     if(count===undefined){
+      if(kind==='football'&&status.period>2)return null;
       const stat=({yellow:'yellowCards',corners:'wonCorners',sot:'shotsOnTarget'})[family];
       if(!stat)return null;
       const pair=teams.map(t=>{
@@ -40,6 +62,19 @@ export function outcome(report,kind,comp,box=[]){
     return direction*(count-line)>0;
   });
   return result.includes(true)?1:result.length===2&&result.every(v=>v===false)?0:null;
+}
+// Recheck only the actual saved picks when a feed was delayed at full time.
+export function confirmedResult(row,final){
+  if(!final||row.kick!==final[0])return null;
+  const [,ids,score,stats]=final;
+  const kind=row.key.split(':')[0];
+  const competitors=ids.map((id,i)=>({
+    id,homeAway:i?'away':'home',score:score[i],
+    statistics:['wonCorners','shotsOnTarget','yellowCards'].map((name,j)=>({name,value:stats?.[i]?.[j]}))
+  }));
+  return outcome(JSON.parse(row.report),kind,{
+    competitors,status:{type:{completed:true,state:'post'},period:kind==='football'?2:3}
+  });
 }
 // Earlier releases stored paid picks as display labels. Only recover a pick
 // when the original pre-match label has an unambiguous settlement rule.
