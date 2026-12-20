@@ -2219,7 +2219,7 @@ async function syncProfile(change){
    if(data.awarded===10)giftPending=true;
    if(next)pending.shift();
   }while(pending.length);
-  applyProfile(data);loadResults();
+  applyProfile(data);loadResults();openBotView();
   if(state.match)readForecast(state.match);
   presentGift();
  }catch{
@@ -3280,6 +3280,7 @@ function showSheet(title,html){
   document.documentElement.style.overflow='hidden';
 }
 sheet.addEventListener('close',presentGift);
+arena.addEventListener('close',presentGift);
 sheet.addEventListener('close',()=>{
   if(sheet.open)return;
   document.documentElement.style.overflow='';
@@ -3525,7 +3526,7 @@ async function refresh(silent=false,automatic=false){
       await finishSplash();
       if(version!==feedVersion)return;
       state.busy=false;ready=true;
-      $('loading')?.remove();presentGift();
+      $('loading')?.remove();openBotView();presentGift();
       if(!automatic||state.tab<2||state.match)render(true);
       if(!silent)enterRows($('fixtures'));
       if(state.match)readForecast(state.match);
@@ -3870,6 +3871,27 @@ addEventListener('scroll',()=>{
   });
 },{passive:true});
 try{window.speechSynthesis?.getVoices()}catch{}
+// Telegram buttons only navigate. Prices, ownership and actions remain server-side.
+let botView=new URLSearchParams(location.search).get('view');
+function openBotView(){
+ if(!botView||!ready||!account)return;
+ const view=botView;
+ botView=null;
+ if(view==='results'||view==='schedule'){
+   state.filter=defaults();
+   selectDay(view==='results'?shift(today(),-1):today(),1);
+   return;
+ }
+ if(view==='favorites'||view==='express'){
+   state.tab=2;state.fav=view==='express'?2:0;
+   render(true);return;
+ }
+ if(!['profile','store','game','day'].includes(view))return;
+ state.tab=3;render(true);
+ if(view==='store')showStore();
+ if(view==='day')showDayShop(today());
+ if(view==='game')chooseClub();
+}
 function attachTelegram(){
   tg=window.Telegram?.WebApp;
   if(!tg)return;
@@ -3904,7 +3926,7 @@ try{
   const memo=JSON.parse(sessionStorage.getItem('ap-week-v6')||'null');
   if(memo?.start===today()&&Date.now()-memo.at<60000&&Array.isArray(memo.events)){
     weekly=memo.events;seasonDay=memo.start;lastFull=memo.at;
-    project();warmBadges(weekly);await finishSplash();ready=true;state.updated=new Date(lastFull);render(true);$('loading')?.remove();presentGift();
+    project();warmBadges(weekly);await finishSplash();ready=true;state.updated=new Date(lastFull);render(true);$('loading')?.remove();openBotView();presentGift();
   }
 }catch{}
 refresh(ready,ready);

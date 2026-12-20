@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import {balanceSQL,demoPacks,postOperation} from '../tgcloud/lib/wallet.js';
 import { randomUUID } from 'node:crypto';
 
 // Execute the endpoint's real SQL in SQLite with a minimal SDK adapter.
@@ -22,7 +23,7 @@ const makeForecast=async (kind,id)=>id==='999'?null:{picks:[{label:'A',reason:'a
 const records=readFileSync('tgcloud/lib/records.js','utf8').replace(/^import .*;/gm,'').replace('export ','');
 const TestDate=class extends Date {static now(){return clock.now()}};
 const publish=new Function('db','Date',records+';return publish')(db,TestDate);
-const endpoint = new Function('cache','db','EndpointError','makeForecast','publish','Date',source.replace(/^import .*;/gm,'').replace('export default','return'))({get:async()=>null},db,Error,makeForecast,publish,TestDate);
+const endpoint = new Function('balanceSQL','demoPacks','postOperation','cache','db','EndpointError','makeForecast','publish','Date',source.replace(/^import .*;/gm,'').replace('export default','return'))(balanceSQL,demoPacks,postOperation,{get:async()=>null},db,Error,makeForecast,publish,TestDate);
 const call = (id,input={})=>endpoint(input,{initData:{user:{id,first_name:'Test'}}});
 const a=7000000000001,b=7000000000002;
 
@@ -223,4 +224,41 @@ test('results exclude backdated predictions and keep ungraded fixtures separate'
  assert.equal(byKey.has('late'),false);
  assert.equal(byKey.get('pending'),null);
  assert.equal(byKey.get('early'),0);
+});
+
+import {onMessage,onCallback} from '../tgcloud/lib/bot.js';
+
+test('chat wallet and Mini App share a balance, concurrent taps credit once, daily bonus stays in app',async()=>{
+ const uid=8902000001,from={id:uid,first_name:'Тест'},chat={id:uid,type:'private'};
+ const replies=[];
+ const api={sendMessage:r=>replies.push(r),editMessageText:r=>replies.push(r),answerCallbackQuery:()=>{}};
+ const env={api,db};
+ await onMessage({from,chat,text:'/shop'},env);
+ const shop=replies[0];
+ assert.match(shop.text,/100 билетов/);
+ const packs=shop.reply_markup.inline_keyboard.flat().filter(b=>b.callback_data?.startsWith('ap:pack:'));
+ assert.deepEqual(packs.map(b=>b.text),['+50','+100','+200','+500','+1000']);
+ const tap=(i,msg)=>onCallback({id:'cb'+i,from,data:packs[i].callback_data,message:{...shop,chat,message_id:msg}},env);
+ await Promise.all([tap(1,151),tap(1,151),tap(0,151)]);
+ assert.equal(db.get('SELECT count(*) AS n FROM operations WHERE owner=:id',{':id':uid}).n,1);
+ const first=await call(uid);
+ assert.equal(first.awarded,10);assert.equal(first.stats.balance,210);
+ await tap(3,152);
+ assert.equal((await call(uid)).stats.balance,710);
+ await onMessage({from,chat,text:'/profile'},env);
+ assert.match(replies.at(-1).text,/710 билетов/);
+ assert.ok(replies.at(-1).text.includes(first.color));
+ assert.equal((await call(uid+1)).stats.balance,110);
+});
+
+test('yesterday in the bot uses the same archived verdict, excludes late and pending games',async()=>{
+ const uid=8902000002,from={id:uid},chat={id:uid,type:'private'};
+ const t=Date.parse('2026-12-16T13:00:00Z');
+ for(const [key,verdict,delay] of [['won',1,-1],['lost',0,-1],['unknown',null,-1],['invalid',1,1]]){
+  sqlite.prepare('INSERT INTO archive(key,kick,made,report,verdict) VALUES (?,?,?,?,?)').run('daily:'+key,t,t+delay,'{}',verdict);
+ }
+ let text;
+ await onMessage({from,chat,text:'/results'},{api:{sendMessage:r=>{text=r.text}},
+  db:{get:(sql,args)=>db.get(sql,{':start':t-3600000,':end':t+3600000})}});
+ assert.match(text,/1 из 2 матчей · 50%/);
 });

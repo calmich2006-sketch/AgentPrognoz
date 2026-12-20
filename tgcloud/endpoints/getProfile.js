@@ -1,3 +1,4 @@
+import { balanceSQL, demoPacks, postOperation } from '../lib/wallet.js';
 import { cache, db, EndpointError } from 'sdk';
 import { publish } from '../lib/records.js';
 import { makeForecast } from '../lib/match.js';
@@ -61,14 +62,7 @@ async function dailyReward(owner, now) {
   throw new EndpointError('Не удалось назначить цвет. Повторите вход.');
 }
 
-// One fixed opening credit per account, including pre-existing accounts.
-// All entries in this expression are server-owned. Never increment on login.
-const openingCredit=100, unlockCost=50;
-const balanceSQL=`(${openingCredit}
-  + COALESCE((SELECT points FROM rewards WHERE owner=:id),0)
-  + COALESCE((SELECT sum(delta) FROM games WHERE owner=:id AND finished IS NOT NULL),0)
-  + COALESCE((SELECT sum(delta) FROM operations WHERE owner=:id),0)
-  - COALESCE((SELECT sum(cost) FROM unlocks WHERE owner=:id),0))`;
+const unlockCost=50;
 
 async function forecast(input,user,owner,now){
   const {kind,rawId,buy=false}=input;
@@ -124,10 +118,10 @@ async function forecast(input,user,owner,now){
   return result('open',JSON.parse(row.payload),change.rowsAffected===1?unlockCost:0);
 }
 
-async function operation(input,user,owner,now){
+async function operation(input,user,now){
   let key,delta,begins=0,ends=0;
   if(input.action==='demo'){
-    check([50,100,200,500,1000].includes(input.amount));
+    check(demoPacks.includes(input.amount));
     check(typeof input.request==='string'&&/^[0-9a-f-]{36}$/.test(input.request));
     key=user.id+':demo:'+input.request;
     delta=input.amount;
@@ -141,13 +135,8 @@ async function operation(input,user,owner,now){
     key=user.id+':day:'+day;
     begins=start;ends=end;delta=-200;
   }
-  const args={...owner,':key':key,':delta':delta,':start':begins,':end':ends,':now':now};
-  const changed=await db.run(`INSERT INTO operations(key,owner,delta,begins,ends,added)
-    SELECT :key,:id,:delta,:start,:end,:now WHERE EXISTS(SELECT 1 FROM accounts WHERE owner=:id)
-    AND (:delta>0 OR ${balanceSQL}>=-:delta) ON CONFLICT(key) DO NOTHING`,args);
-  const exists=await db.get('SELECT delta FROM operations WHERE owner=:id AND key=:key',{...owner,':key':key});
-  const wallet=await db.get('SELECT '+balanceSQL+' AS balance',owner);
-  return {authenticated:true,user,status:exists?'ok':'insufficient',balance:wallet.balance,change:changed.rowsAffected===1?delta:0};
+  const result=await postOperation(db,user.id,key,delta,now,begins,ends);
+  return {authenticated:true,user,...result};
 }
 
 export default async function (input, ctx) {
@@ -165,7 +154,7 @@ export default async function (input, ctx) {
     const {used}=await db.get('SELECT count(*) AS used '+today,window);
     return {left:Math.max(0,3-used),reset:window[':until']};
   }
-  if (action==='demo'||action==='day')return operation(input,user,owner,now);
+  if (action==='demo'||action==='day')return operation(input,user,now);
   if (action==='results'){
     const rows=await db.all('SELECT key,kick,verdict FROM archive WHERE made<kick AND kick BETWEEN :from AND :now',
       {':from':now-3*86400000,':now':now});

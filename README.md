@@ -63,7 +63,7 @@ GitHub Actions ежедневно обновляет предматчевые о
 ## Состав проекта
 
 - `public/` — frontend, который Telegram Serverless публикует как Mini App.
-- `tgcloud/handlers/message.js` — отвечает на `/start`.
+- `tgcloud/handlers/message.js` — обрабатывает команды в личном чате.
 - `tgcloud/endpoints/getProfile.js` — возвращает подтверждённый Telegram-профиль.
 - `tgcloud/schema.js` — таблицы accounts, favorites, games, rewards, unlocks, operations, archive и slips.
 - `tgcloud.jsonc` — указывает CLI, что frontend находится в `public/`.
@@ -88,7 +88,7 @@ npx tgcloud migrate --safe
 ## Проверка
 
 ```bash
-npx tgcloud run handlers/message '{ chat: { id: 123 }, text: "/start", from: { first_name: "Test" } }'
+node --test tests/accounts.mjs tests/bot.mjs
 npx tgcloud run endpoints/getProfile '{}' --ctx '{ initData: { user: { id: 123, first_name: "Test" } } }'
 ```
 
@@ -97,3 +97,9 @@ npx tgcloud run endpoints/getProfile '{}' --ctx '{ initData: { user: { id: 123, 
 ## Безопасность
 
 Не создавайте отдельный webhook и не реализуйте самостоятельную проверку `initData`: Telegram Serverless маршрутизирует handlers и проверяет Mini App initData до вызова endpoint. Не публикуйте секретные токены.
+
+## Меню в чате
+
+Команда `/start` открывает главное меню, публикует список команд и настраивает кнопку запуска для личного чата. Команды `/profile`, `/shop`, `/favorites`, `/results`, `/game`, `/app` и `/help` доступны также через кнопки. Обработчик `tgcloud/handlers/callback_query.js` принимает только действия владельца личного чата. Команда `/help` отправляет два беззвучных видео из public и список возможностей.
+
+Один экран выбора пакета создаёт максимум одну запись в operations. Повторное пополнение доступно через «Пополнить ещё». Начисление бонуса за вход остаётся в Mini App. Ссылки с параметром view открывают нужный раздел без автоматической покупки или старта игры. При привязке к другому боту поменяйте appURL в `tgcloud/lib/bot.js`.
