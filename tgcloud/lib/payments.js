@@ -1,3 +1,4 @@
+import {allowed} from './privacy.js';
 import { packs, balanceSQL } from './wallet.js';
 
 export async function newInvoice(db,id,amount){
@@ -27,7 +28,7 @@ export async function checkout(q,{api,db}){
   let ok=false;
   try{
     const args=paymentInfo(q.from?.id,q);
-    if(args){
+    if(args&&await allowed(db,q.from.id)){
       const lock=await db.run(`UPDATE invoices SET checkout=:query
         WHERE owner=:id AND key=:key AND stars=:cost AND created>=:min AND charge IS NULL
           AND (checkout IS NULL OR checkout=:query)`,

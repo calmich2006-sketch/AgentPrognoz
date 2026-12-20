@@ -1,3 +1,5 @@
+import {collectWeek,packImages,publishDocuments} from './startup.mjs';
+import {publicCalendar} from '../tgcloud/lib/esports.js';
 // Run after downloading the daily snapshots and before pushing to Telegram.
 import { updateEsports } from './esports.mjs';
 import { updateKhl } from './khl.mjs';
@@ -17,9 +19,14 @@ if(leagues.length<50||leagues.some(s=>!/^[a-z0-9._-]+$/.test(s)))throw Error('Sc
 modules.push('export const leagues='+JSON.stringify(leagues)+';\n');
 const finals={};
 if(process.argv.includes('--deploy')){
-  await Promise.all([updateEsports(),updateKhl(),collectRecap(leagues,Date.now(),finals)]);
+  publishDocuments();
+  const [rows]=await Promise.all([collectWeek(leagues),updateEsports(),updateKhl(),collectRecap(leagues,Date.now(),finals)]);
+  await packImages(rows);
   for(const name of ['epl','stats'])unlinkSync('public/'+name+'.json');
 }
+const cyber=JSON.parse(readFileSync('public/esports.json','utf8'));
+modules.push('export const cyber='+JSON.stringify(cyber)+';\n');
+if(process.argv.includes('--deploy'))writeFileSync('public/esports.json',JSON.stringify(cyber.map(publicCalendar)));
 modules.push('export const khl='+readFileSync('public/khl.json','utf8')+';\n');
 modules.push('export const finals='+JSON.stringify(finals)+';\n');
 writeFileSync('tgcloud/lib/snapshots.js',modules.join(''));

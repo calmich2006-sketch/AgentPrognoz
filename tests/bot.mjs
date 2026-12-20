@@ -11,16 +11,19 @@ function stub(){
  const calls=[];
  const api=new Proxy({},{get:(_,key)=>async args=>{
    calls.push([key,args]);
-   if(key==='sendMediaGroup')return args.media.map((_,i)=>({video:{file_id:'video'+i}}));
+   if(key==='sendVideo')return {video:{file_id:'video'+(args.caption.startsWith('1.')?0:1)}};
  }});
- return {api,cache:new Map(),calls};
+ const db={get:()=>({accepted:1})};
+ class InputFile{constructor(bytes,filename,opts){Object.assign(this,{bytes,filename,...opts})}}
+ const fetch=async url=>({ok:true,arrayBuffer:async()=>readFileSync('public'+new URL(url).pathname)});
+ return {api,cache:new Map(),calls,fetch,InputFile,db};
 }
 test('private start provides app, menu, help, shop and profile',async()=>{
  const env=stub();
  await command('/start welcome',env);
  const [method,first]=env.calls[0];
  assert.equal(method,'sendMessage');
- assert.equal(env.calls[1][0],'sendMediaGroup');assert.equal(env.calls[1][1].media.length,2);
+ assert.deepEqual(env.calls.slice(1,3).map(([m])=>m),['sendVideo','sendVideo']);
  assert.match(first.text,/Привет, Аня!/);
  assert.ok(first.text.length<100);
  const buttons=first.reply_markup.inline_keyboard.flat();
@@ -31,12 +34,12 @@ test('private start provides app, menu, help, shop and profile',async()=>{
 });
 test('help sends two silent clips and keeps the controls below them',async()=>{
  const env=stub();await click('help',env);
- assert.deepEqual(env.calls.map(c=>c[0]),['answerCallbackQuery','sendMediaGroup','sendMessage']);
- const clips=env.calls[1][1].media;
+ assert.deepEqual(env.calls.map(c=>c[0]),['answerCallbackQuery','sendVideo','sendVideo','sendMessage']);
+ const clips=env.calls.slice(1,3).map(c=>c[1].video);
  assert.equal(clips.length,2);
  for(const clip of clips){
-  assert.equal(clip.type,'video');
-  const bytes=readFileSync('public'+new URL(clip.media).pathname);
+  assert.equal(clip.type,'video/mp4');
+  const bytes=Buffer.from(clip.bytes);
   assert.ok(bytes.includes(Buffer.from('vide')));
   assert.ok(!bytes.includes(Buffer.from('soun')));
  }
@@ -44,14 +47,29 @@ test('help sends two silent clips and keeps the controls below them',async()=>{
  assert.match(info.text,/экспресса/);
  assert.ok(info.reply_markup.inline_keyboard.flat().some(b=>b.web_app?.url.endsWith('?view=express')));
  await command('/help',env);
- assert.deepEqual(env.calls.at(-2)[1].media.map(v=>v.media),['video0','video1']);
+ assert.deepEqual(env.calls.slice(-3,-1).map(v=>v[1].video),['video0','video1']);
 });
-test('fallback links still provide both guides if Telegram cannot deliver media',async()=>{
+test('failed uploads show retry callbacks only, never URL buttons',async()=>{
  const env=stub();
- const sendMessage=env.api.sendMessage;
- env.api={sendMessage,sendMediaGroup:async()=>{throw {code:400}}};
+ env.api={sendMessage:env.api.sendMessage,sendVideo:async()=>{throw {code:400}}};
  await command('/help',env);
- assert.equal(env.calls[0][1].reply_markup.inline_keyboard.flat().filter(b=>b.url?.endsWith('.mp4')).length,2);
+ const buttons=env.calls[0][1].reply_markup.inline_keyboard.flat();
+ assert.equal(buttons.filter(b=>b.callback_data?.startsWith('ap:video')).length,2);
+ assert.ok(!JSON.stringify(env.calls).includes('.mp4'));
+});
+test('new visitor must use the consent checkbox issued by this bot',async()=>{
+ const env=stub();
+ let accepted=false;
+ env.db={get:()=>accepted?{accepted:1}:null,run:()=>{accepted=true}};
+ await command('/start',env);
+ assert.deepEqual(env.calls.map(c=>c[0]),['sendMessage']);
+ const reply_markup=env.calls[0][1].reply_markup;
+ const cb=reply_markup.inline_keyboard.flat().find(b=>b.text.startsWith('☐')).callback_data;
+ await click(cb.slice(3),env);
+ assert.equal(accepted,false);
+ await click(cb.slice(3),env,{message:{chat,message_id:7,reply_markup}});
+ assert.equal(accepted,true);
+ assert.equal(env.calls.filter(c=>c[0]==='sendVideo').length,2);
 });
 test('never show account data in a group, on forwarded buttons or with fabricated packs',async()=>{
  const env=stub();

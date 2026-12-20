@@ -1,3 +1,5 @@
+import {refreshArchive} from './recap.js';
+import {allowed,accept,requestData,version,policy,agreement} from './privacy.js';
 import { balanceSQL, packs } from './wallet.js';
 import { newInvoice, settle } from './payments.js';
 
@@ -12,6 +14,8 @@ const features=()=>nav('Что умеет приложение?','help');
 const offers=()=>packs.map(p=>[nav(tickets(p.tickets)+'  ·  '+p.stars+' ⭐','stars:'+p.tickets)]);
 const panel=(text,...rows)=>({text,reply_markup:{inline_keyboard:rows}});
 const commands=[
+  ['privacy','Политика конфиденциальности'],['consent','Согласие на обработку данных'],
+  ['mydata','Обращение о персональных данных'],['withdraw','Отзыв согласия'],
   ['start','Главное меню'],['app','Открыть приложение'],['profile','Профиль и баланс'],
   ['shop','Купить билеты за Stars'],['paysupport','Помощь с оплатой'],['terms','Условия покупки'],['favorites','Избранное и экспресс'],
   ['results','Результаты за вчера'],['game','Серия пенальти'],['help','Возможности и две видеоинструкции']
@@ -31,7 +35,7 @@ function welcome(u){
     [nav('Итоги за вчера','results')]);
 }
 
-function guidePanel(links){
+function guidePanel(retry){
   return panel([
     'Что есть в «Агент Прогноз»',
     '📅 Футбол, хоккей, CS2 и Dota 2. Смотри расписание, счёт и итоги за вчера.',
@@ -40,43 +44,64 @@ function guidePanel(links){
     '⚽ Сыграй серию пенальти. В день доступно три попытки.',
     '🎁 За первый вход в приложение каждый день получай 20 билетов.'
   ].join('\n\n'),
-  ...links,[web('Расписание','schedule'),web('Итоги за вчера','results')],
+  ...retry,[web('Расписание','schedule'),web('Итоги за вчера','results')],
   [web('Собрать экспресс','express'),web('Купить день','day')],[launch()],[home()]);
 }
 
-// Telegram can reuse the resulting file IDs. Never cache chat or message data.
-async function tutorials(api,cache,id){
-  const key='help-videos-120-v2';
-  let saved;
-  try{saved=await cache.get(key)}catch{}
-  const send=ids=>api.sendMediaGroup({chat_id:id,media:guides.map(([file,caption],i)=>({
-    type:'video',media:ids?.[i]||appURL+file,caption,supports_streaming:true,
-    width:1080,height:1920,duration:15
-  }))});
-  try{
-    let messages;
-    try{messages=await send(saved)}
-    catch(e){
-      if(!saved||e.code!==400)throw e;
-      messages=await send();
+// Upload binary MP4s on first use, then reuse the bot's own Telegram file IDs.
+async function upload(deps,file){
+  const res=await deps.fetch(appURL+file);
+  if(!res.ok)throw Error('Missing guide');
+  let bytes;
+  if(res.arrayBuffer)bytes=new Uint8Array(await res.arrayBuffer());
+  else{
+    const chunks=[];let size=0;
+    for await(const c of res.body){
+      size+=c.length;
+      if(size>5000000)throw Error('Oversize guide');
+      chunks.push(c);
     }
-    const ids=messages?.map(m=>m.video?.file_id);
-    if(ids?.length===2&&ids.every(Boolean)){
-      try{await cache.set(key,ids,{ttl:86400})}catch{}
-    }
-    return [];
-  }catch(e){
-    console.warn('Guide delivery',e.code);
-    return guides.map(([file],i)=>[{text:i?'▶ Как собрать экспресс':'▶ Как купить прогноз',url:appURL+file}]);
+    bytes=new Uint8Array(size);
+    let offset=0;
+    for(const c of chunks){bytes.set(c,offset);offset+=c.length}
   }
+  if(String.fromCharCode(...bytes.slice(4,8))!=='ftyp')throw Error('Invalid MP4');
+  return new deps.InputFile(bytes,file,{type:'video/mp4'});
+}
+async function tutorials(deps,id,only=null){
+  const store=deps.kv||deps.cache,retry=[];
+  for(const [i,[file,caption]] of guides.entries()){
+    if(only!==null&&i!==only)continue;
+    const key='guide-20261220-'+i;
+    let saved;
+    try{saved=await store.get(key)}catch{}
+    const send=video=>deps.api.sendVideo({chat_id:id,video,caption,supports_streaming:true,width:1080,height:1920,duration:15});
+    try{
+      if(saved){
+        try{await send(saved);continue}catch(e){if(e.code!==400)throw e}
+      }
+      let message;
+      try{message=await send(await upload(deps,file))}
+      catch(e){
+        if(e.code&&e.code!==400)throw e;
+        // The API also supports server-side retrieval as a video attachment.
+        message=await send(appURL+file);
+      }
+      if(message?.video?.file_id)try{await store.set(key,message.video.file_id)}catch{}
+    }catch(e){
+      console.warn('Video delivery',i,e.code);
+      retry.push([nav('Повторить отправку видео '+(i+1),'video'+i)]);
+    }
+  }
+  return retry;
 }
 
 async function setup(api,cache,id){
   // Publish the command list lazily, after an actual private /start.
   try{
-    if(!await cache.get('private-commands-stars-v2')){
+    if(!await cache.get('private-commands-privacy-v3')){
       await api.setMyCommands({commands,scope:{type:'all_private_chats'}});
-      await cache.set('private-commands-stars-v2',true,{ttl:86400});
+      await cache.set('private-commands-privacy-v3',true,{ttl:86400});
     }
   }catch(e){console.warn('Bot commands',e.code)}
   try{
@@ -124,12 +149,13 @@ async function support(db,u,order){
     ...items.map(p=>[nav(new Date(p.paid+10800000).toISOString().slice(5,16).replace('T',' ')+' · '+p.stars+' ⭐ · Обращение','issue:'+p.key)]),[profile()],[home()]);
 }
 
-async function yesterday(db){
+async function yesterday({db,cache,snapshots}){
+  if(snapshots)await refreshArchive(db,cache,Date.now(),snapshots);
   const end=Math.floor((Date.now()+10800000)/86400000)*86400000-10800000;
-  const r=await db.get(`SELECT count(verdict) AS total,coalesce(sum(verdict),0) AS wins
-    FROM archive WHERE made<kick AND kick>=:start AND kick<:end AND verdict IN (0,1)`,
+  const r=await db.get(`SELECT count(verdict) AS total,coalesce(sum(verdict),0) AS wins,count(*)-count(verdict) AS pending
+    FROM archive WHERE made<kick AND kick>=:start AND kick<:end`,
     {':start':end-86400000,':end':end});
-  const score=r.total?`🟢 Зашло ${r.wins} из ${r.total} матчей · ${Math.round(100*r.wins/r.total)}%\n\nМатч засчитывается, если прошёл хотя бы один из двух прогнозов.`:'Подтверждённых итогов пока нет.';
+  const score=r.total?`🟢 Зашло ${r.wins} из ${r.total} матчей · ${Math.round(100*r.wins/r.total)}%\n\nМатч засчитывается, если прошёл хотя бы один из двух прогнозов.`:r.pending?'Предматчевых пар — '+r.pending+'. Завершена проверка 0 матчей.':'За этот день нет сохранённых предматчевых прогнозов.';
   return panel('Итоги за вчера · МСК\n\n'+score,[web('Посмотреть матчи','results')],[home()]);
 }
 
@@ -141,8 +167,8 @@ async function screen(deps,u,key,mid){
     case 'shop':return store(db,u);
     case 'terms':return panel('Разовая покупка за Telegram Stars. Билеты открывают прогнозы в приложении и не обмениваются на деньги. Исход матча не гарантирован. Стоимость указана в счёте. Подтверждая покупку, ты принимаешь эти условия. По вопросам оплаты и возврата — /paysupport.',[shop()],[home()]);
     case 'paysupport':return support(db,u);
-    case 'help':case 'videos':return guidePanel(await tutorials(api,cache,u.id));
-    case 'results':return yesterday(db);
+    case 'help':case 'videos':return guidePanel(await tutorials(deps,u.id));
+    case 'results':return yesterday(deps);
     case 'favorites':case 'express':return panel('⭐ Избранное\n\nЗдесь хранятся купленные матчи и любимые команды. Для экспресса выбери по одному прогнозу из двух или более матчей.',
       [web('Мои матчи','favorites'),web('Экспресс','express')],[home()]);
     case 'game':return panel('⚽ Серия пенальти\n\nВыбери клуб и сыграй серию. Победа приносит 10 билетов, поражение стоит 20. Выход во время серии засчитывается как поражение.',
@@ -193,20 +219,58 @@ export async function onMessage(message,deps){
   }
   if(typeof text!=='string')return;
   const cmd=text.trim().match(/^\/([a-z]+)(?:@\w+)?(?:\s|$)/i)?.[1]?.toLowerCase();
-  await show(deps,u,cmd||'unknown');
-  if(cmd==='start'){
-    const links=await tutorials(deps.api,deps.cache,u.id);
-    if(links.length)await deps.api.sendMessage({chat_id:u.id,...panel('Видеоинструкции',...links)});
+  await route(deps,u,cmd||'unknown');
+}
+
+const docs=()=>[[nav('Политика конфиденциальности','privacy')],[nav('Согласие на обработку данных','consent')]];
+const acceptKey='agree-'+version;
+function gate(){
+  return panel('Привет! 👋 Для входа и сохранения прогресса нужно твоё согласие на обработку персональных данных.\n\nПрочитай документы и поставь галочку, чтобы продолжить.',
+    ...docs(),[nav('☐ Даю согласие и продолжаю',acceptKey)]);
+}
+async function route(deps,u,key,mid){
+  const {db,api,cache}=deps;
+  const send=content=>api.sendMessage({chat_id:u.id,...content});
+  if(['privacy','consent'].includes(key)){
+    return send(panel(key==='privacy'?policy:agreement,...docs(),[nav('К началу','menu')],[nav('Мои данные','mydata')]));
   }
-  if(cmd==='start'||cmd==='menu')await setup(deps.api,deps.cache,u.id);
+  if(key==='withdraw')return send(panel('Отозвать согласие? Вход в аккаунт будет закрыт. Чтобы запросить удаление данных, используй /mydata.',
+    [nav('Отозвать согласие','confirmwithdraw')],[home()]));
+  if(key==='mydata')return send(panel('Выбери тему обращения к владельцу бота. Оно будет зарегистрировано по Telegram ID.',
+    [nav('Получить копию данных','access')],[nav('Исправить данные','correct')],[nav('Запросить удаление','delete')],[nav('Отозвать согласие','withdraw')],[home()]));
+  if(mid&&['access','correct','delete','confirmwithdraw'].includes(key)){
+    const withdraw=key==='confirmwithdraw';
+    await requestData(db,u.id,withdraw?'withdraw':key);
+    return send(panel(withdraw?'Согласие отозвано. Вход в аккаунт закрыт.':'Обращение зарегистрировано. Его рассмотрит владелец бота.',[nav('Мои данные','mydata')]));
+  }
+  if(key==='terms'||key==='paysupport'||key.startsWith('issue:'))return show(deps,u,key,mid);
+  if(mid&&key===acceptKey){
+    await accept(db,u.id,'bot');
+    try{await api.editMessageText({chat_id:u.id,message_id:mid,text:'✅ Согласие на обработку персональных данных получено. Управление — /mydata.'})}catch{}
+    key='start';mid=undefined;
+  }else if(!await allowed(db,u.id)){
+    await send(gate());
+    return;
+  }
+  if(mid&&/^video[01]$/.test(key)){
+    const retry=await tutorials(deps,u.id,+key.at(-1));
+    if(retry.length)await send(panel('Telegram не принял видео. Попробуй ещё раз.',...retry));
+    return;
+  }
+  await show(deps,u,key,mid);
+  if(key==='start'){
+    const retry=await tutorials(deps,u.id);
+    if(retry.length)await send(panel('Не все видео дошли. Попробуй ещё раз.',...retry));
+  }
+  if(key==='start'||key==='menu')await setup(api,cache,u.id);
 }
 
 export async function onCallback(query,deps){
   const {from:u,message,data}=query;
   const valid=privateChat(message?.chat,u)&&Number.isSafeInteger(message.message_id)&&message.message_id>0&&
     typeof data==='string'&&data.startsWith('ap:')&&
-    (!data.startsWith('ap:stars:')||message.reply_markup?.inline_keyboard?.some(row=>row.some(b=>b.callback_data===data)));
+    (!/^(ap:stars:|ap:agree-|ap:confirmwithdraw|ap:access|ap:delete|ap:correct)/.test(data)||message.reply_markup?.inline_keyboard?.some(row=>row.some(b=>b.callback_data===data)));
   try{await deps.api.answerCallbackQuery({callback_query_id:query.id,...(valid?{}:{text:'Открой личный чат с ботом и нажми /start.'})})}
   catch(e){console.warn('Callback acknowledgement',e.code)}
-  if(valid)await show(deps,u,data.slice(3),message.message_id);
+  if(valid)await route(deps,u,data.slice(3),message.message_id);
 }

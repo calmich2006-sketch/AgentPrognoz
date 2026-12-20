@@ -1,3 +1,6 @@
+import {allowed,accept,requestData,policy,agreement,version} from '../tgcloud/lib/privacy.js';
+import {refreshArchive} from '../tgcloud/lib/recap.js';
+import {publicCalendar} from '../tgcloud/lib/esports.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -24,8 +27,29 @@ const makeForecast=async (kind,id)=>id==='999'?null:{picks:[{label:'A',reason:'a
 const records=readFileSync('tgcloud/lib/records.js','utf8').replace(/^import .*;/gm,'').replace('export ','');
 const TestDate=class extends Date {static now(){return clock.now()}};
 const publish=new Function('db','Date',records+';return publish')(db,TestDate);
-const endpoint = new Function('balanceSQL','newInvoice','checkInvoice','api','postOperation','cache','db','EndpointError','makeForecast','publish','Date',source.replace(/^import .*;/gm,'').replace('export default','return'))(balanceSQL,newInvoice,checkInvoice,{createInvoiceLink:async p=>'https://t.me/$'+p.payload},postOperation,{get:async()=>null},db,Error,makeForecast,publish,TestDate);
-const call = (id,input={})=>endpoint(input,{initData:{user:{id,first_name:'Test'}}});
+const endpoint = new Function('allowed','accept','policy','agreement','version','refreshArchive','publicCalendar','finals','iceSnapshot','cyber','balanceSQL','newInvoice','checkInvoice','api','postOperation','cache','db','EndpointError','makeForecast','publish','Date',source.replace(/^import .*;/gm,'').replace('export default','return'))(allowed,accept,policy,agreement,version,refreshArchive,publicCalendar,{},null,[],balanceSQL,newInvoice,checkInvoice,{createInvoiceLink:async p=>'https://t.me/$'+p.payload},postOperation,{get:async()=>null},db,Error,makeForecast,publish,TestDate);
+const rawCall=(id,input={})=>endpoint(input,{initData:{user:{id,first_name:'Test'}}});
+const call=async(id,input={})=>{
+ if(!await allowed(db,id))await accept(db,id,'test');
+ return rawCall(id,input);
+};
+test('explicit consent gates both devices and prevents writes on withdrawal',async()=>{
+ const id=9912345;
+ const initial=await rawCall(id);
+ assert.equal(initial.consentRequired,true);
+ assert.equal(sqlite.prepare('SELECT count(*) n FROM accounts WHERE owner=?').get(id).n,0);
+ assert.equal((await rawCall(id,{action:'documents'})).agreement,agreement);
+ await assert.rejects(rawCall(id,{action:'consent',version,accepted:false}));
+ await assert.rejects(rawCall(id,{action:'consent',version:'old',accepted:true}));
+ await rawCall(id,{action:'consent',version,accepted:true});
+ assert.equal((await rawCall(id)).stats.balance,120);
+ await requestData(db,id,'withdraw');
+ assert.equal((await rawCall(id,{action:'theme',theme:'light'})).consentRequired,true);
+ assert.equal((await rawCall(id,{action:'invoice',amount:200})).consentRequired,true);
+ await accept(db,id,'bot');
+ assert.equal((await rawCall(id)).theme,'dark');
+ assert.equal((await rawCall(id)).awarded,0);
+});
 const a=7000000000001,b=7000000000002;
 
 test('verified identity, separate settings and favorites, fresh device', async()=>{
@@ -248,6 +272,7 @@ test('chat wallet and Mini App share a balance, concurrent taps credit once, dai
  const replies=[];
  const api={sendMessage:r=>replies.push(r),editMessageText:r=>replies.push(r),answerCallbackQuery:()=>{}};
  const env={api,db};
+ await accept(db,uid,'bot');
  await onMessage({from,chat,text:'/shop'},env);
  const shop=replies[0];
  assert.match(shop.text,/100 билетов/);
@@ -281,6 +306,30 @@ test('yesterday in the bot uses the same archived verdict, excludes late and pen
  }
  let text;
  await onMessage({from,chat,text:'/results'},{api:{sendMessage:r=>{text=r.text}},
-  db:{get:(sql,args)=>db.get(sql,{':start':t-3600000,':end':t+3600000})}});
+  db:{get:(sql,args)=>sql.includes('consents')?{accepted:1}:db.get(sql,{':start':t-3600000,':end':t+3600000})}});
  assert.match(text,/1 из 2 матчей · 50%/);
+});
+
+test('recover only genuine pre-match pairs and settle without a scheduler or a second charge',async()=>{
+ const kick=epoch-4800000,report={kick,home:'11',away:'22',picks:[
+  {family:'result',key:'away'},{family:'total',direction:1,line:2.5}]};
+ for(const [id,updated] of [[5521,kick-60000],[5522,kick+1]]){
+  sqlite.prepare('INSERT INTO unlocks(key,owner,cost,purchased,updated,payload) VALUES(?,?,?,?,?,?)')
+    .run('99912:football:'+id,99912,50,updated,updated,JSON.stringify(report));
+ }
+ const finals={'football:5521':[kick,['11','22'],[3,1]],'football:5522':[kick,['11','22'],[3,1]]};
+ await refreshArchive(db,null,epoch,{finals});
+ const archive=sqlite.prepare("SELECT key,verdict FROM archive WHERE key LIKE 'football:552%'").all();
+ assert.equal(archive.length,1);assert.equal(archive[0].verdict,1);
+ assert.equal(archive[0].key,'football:5521');
+ assert.equal(sqlite.prepare('SELECT sum(cost) AS n FROM unlocks WHERE owner=99912').get().n,100);
+});
+test('esports uses the same server wallet and never charges a live game',async()=>{
+ const id=92456,request={action:'forecast',kind:'esports',rawId:'101999',date:new Date(epoch+86400000).toISOString()};
+ await call(id);
+ assert.equal((await call(id,{...request,buy:true,live:true})).status,'unavailable');
+ assert.equal((await call(id,request)).status,'locked');
+ assert.equal((await call(id,{...request,buy:true})).paid,120);
+ assert.equal((await call(id,{...request,buy:true})).paid,0);
+ assert.equal((await call(id)).stats.balance,0);
 });

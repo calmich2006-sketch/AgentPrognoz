@@ -20,6 +20,7 @@ for i in range(0,12):
   if i==0 and d=='o':continue
   if i==0: lines[d+str(i)]='Здесь нужен сухой матч.';continue
   lines[d+str(i)]='Для прохода нужно '+prefix+' '+['нуля','одного','двух','трёх','четырёх','пяти','шести','семи','восьми','девяти','десяти','одиннадцати'][i]+'.'
+lines.update(json.loads(Path(__file__).with_name('series.json').read_text()))
 def render(k,t):
  f=Path(k+'.wav')
  data=np.concatenate([x.audio_float_array for x in v.synthesize(t,SynthesisConfig(length_scale=1.04,noise_scale=.48,noise_w_scale=.32))])
@@ -33,6 +34,7 @@ def finish():
  with wave.open('master.wav','w') as w:w.setparams((1,2,22050,0,'NONE',''));w.writeframes(buf)
  subprocess.run(['ffmpeg','-loglevel','error','-y','-i','master.wav','-af','highpass=f=70,acompressor=threshold=0.16:ratio=2:attack=15:release=110:makeup=1.35,alimiter=limit=0.93','-ar','24000','-b:a','64k',f'denis{seq}.mp3'],check=True)
 for k,t in lines.items():
+ if k=='cyberhome':finish();seq+=1;buf=b'\0'*8820
  b=render(k,t)
  if len(buf+b)>64*44100:finish();seq+=1;buf=b'\0'*8820
  bank[k]=[seq,round(len(buf)/44100,4),round(len(b)/44100+.03,4)]

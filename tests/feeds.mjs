@@ -29,7 +29,7 @@ test('Moscow match calendar separates tournaments, ignores replays, future 0:0 a
  const game=(id,d,time='00:15',extra={})=>({id,attributes:{date:day,time,format:'bestOf3',...extra},relationships:{
   discipline:link('discipline',d),participant1:link('match_participant','1'),participant2:link('match_participant','2'),stage:link('stage','3')}});
  const page={data:[game('11','21'),game('12','22','02:00'),game('13','22','00:00',{isReplay:true}),game('14','31')],
-  included:[{type:'stage',id:'3',attributes:{title:'Cup'}},{type:'team',id:'1',attributes:{title:'Test',logo:'aa/abc.png'}},
+  included:[{type:'team',id:'2',attributes:{title:'Opponent'}},{type:'stage',id:'3',attributes:{title:'Cup'}},{type:'team',id:'1',attributes:{title:'Test',logo:'aa/abc.png'}},
    ...['1','2'].map(id=>({type:'match_participant',id,attributes:{matchScore:0},relationships:{team:link('team',id)}}))]};
  const rows=unpack(page,day,now);
  assert.deepEqual(rows.map(r=>r.country),['Dota 2','CS2']);

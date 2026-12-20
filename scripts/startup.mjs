@@ -1,0 +1,97 @@
+// Produce the first screen at build time. Never include a user's data or picks.
+import {readFileSync,writeFileSync} from 'node:fs';
+import {agreement,policy} from '../tgcloud/lib/privacy.js';
+
+const day=86400000;
+async function pool(items,n,job){
+ let cursor=0;
+ await Promise.all(Array.from({length:n},async()=>{
+   while(cursor<items.length){
+     const item=items[cursor++];
+     try{await job(item)}catch{}
+   }
+ }));
+}
+export function eventRow(raw,path,feedDay){
+ const c=raw.competitions?.[0],status=c?.status||raw.status,type=status?.type;
+ const date=c?.date||raw.date;
+ if(!type||!raw.id||!Number.isFinite(Date.parse(date))||!/^(pre|in|post)$/.test(type.state)||
+    /CANCEL|POSTPON|ABANDON|SUSPEND|DELAY/i.test(type.name))return;
+ const kind=path.startsWith('soccer/')?'football':'hockey';
+ const pair=['home','away'].map(side=>{
+  const t=c.competitors?.find(r=>r.homeAway===side),team=t?.team;
+  const name=team?.displayName||team?.name;
+  if(!team?.id||!name||/^(tba|tbd|unknown|winner of .+|loser of .+)$/i.test(name))return;
+  const icon=kind==='football'?'soccer/500/'+team.id:'nhl/500/'+team.abbreviation?.toLowerCase();
+  const fallback='https://a.espncdn.com/i/teamlogos/'+icon+'.png';
+  const logo=team.logo||team.logos?.[0]?.href||fallback;
+  const score=t.score?.value??t.score?.displayValue??t.score;
+  return {id:String(team.id),name,logo,altLogo:logo===fallback?fallback.replace('/500/','/500-dark/'):fallback,
+    score:/^\d+$/.test(score)?String(score):null};
+ });
+ if(!pair.every(Boolean))return;
+ const competitionId=raw.uid?.match(/~l:(\d+)/)?.[1];
+ const slug=(raw.league||raw.leagues?.[0])?.slug;
+ if(path==='soccer/all'&&/^[a-z0-9._-]+$/.test(slug))path='soccer/'+slug;
+ return {id:path+':'+raw.id,rawId:String(raw.id),feedDay,date,kind,competitionId,
+   home:pair[0],away:pair[1],state:type.state,live:type.state==='in',completed:!!type.completed,
+   detail:type.shortDetail||'',period:status.period,displayClock:status.displayClock||''};
+}
+export async function collectWeek(leagues,now=Date.now()){
+ const days=Array.from({length:10},(_,i)=>new Date(now+(i-2)*day).toISOString().slice(0,10).replace(/-/g,''));
+ const games=new Map(),jobs=[];
+ for(const path of ['soccer/all','hockey/nhl'])for(const d of days)jobs.push([path,d]);
+ for(const slug of leagues)jobs.push(['soccer/'+slug,days[2],true]);
+ const deadline=Date.now()+65000;
+ await pool(jobs,10,async([path,date,expand])=>{
+   if(Date.now()>deadline)return;
+   const res=await fetch('https://site.api.espn.com/apis/site/v2/sports/'+path+'/scoreboard?dates='+date+'&limit=500',{signal:AbortSignal.timeout(5500)});
+   if(!res.ok)return;
+   const data=await res.json();
+   if(expand){
+     const league=data.leagues?.[0],calendar=league?.calendar;
+     const allow=league?.calendarIsWhitelist&&calendar?.length&&calendar.every(x=>typeof x==='string')?
+       new Set(calendar.map(d=>d.slice(0,10).replace(/-/g,''))):null;
+     for(const d of days)if(d!==date&&(!allow||allow.has(d)))jobs.push([path,d]);
+   }
+   for(const event of data.events||[]){
+     const e=eventRow(event,path,date);
+     if(!e)continue;
+     const key=e.kind+':'+e.rawId,old=games.get(key);
+     if(!old||e.completed||!old.completed&&(e.live||!old.live&&path!=='soccer/all'))games.set(key,e);
+   }
+ });
+ const rows=[...games.values()].sort((a,b)=>Math.abs(Date.parse(a.date)-now)-Math.abs(Date.parse(b.date)-now));
+ writeFileSync('public/week.json',JSON.stringify({created:now,rows}));
+ console.log('Startup schedule',rows.length);
+ return rows;
+}
+export async function packImages(rows){
+ const cyber=JSON.parse(readFileSync('public/esports.json')).flatMap(d=>d.rows);
+ const ice=JSON.parse(readFileSync('public/khl.json')).rows.flatMap(r=>r.competitions[0].competitors);
+ const links=[...new Set([...ice,...cyber.flatMap(r=>[r.home,r.away]),...rows.flatMap(r=>[r.home,r.away])].map(t=>t.logo).filter(Boolean))];
+ const bundle={},stop=Date.now()+45000;
+ let total=0;
+ await pool(links,12,async key=>{
+   if(total>=2200000||Date.now()>stop)return;
+   const u=new URL(key);
+   if(u.protocol!=='https:'||!['a.espncdn.com','images.cybersport.ru','thumbs.webcaster.pro'].includes(u.hostname))return;
+   const url=u.hostname==='a.espncdn.com'?'https://a.espncdn.com/combiner/i?img='+u.pathname+'&w=88&h=88':key;
+   const r=await fetch(url,{signal:AbortSignal.timeout(4500),redirect:'error'});
+   const mime=r.headers.get('content-type')?.split(';')[0];
+   if(!r.ok||!/^image\/(png|webp|jpeg|avif)$/.test(mime)||+r.headers.get('content-length')>40000)return;
+   const bytes=Buffer.from(await r.arrayBuffer());
+   if(bytes.length<120||bytes.length>40000)return;
+   total+=bytes.length;
+   bundle[key]='data:'+mime+';base64,'+bytes.toString('base64');
+ });
+ writeFileSync('public/crests.json',JSON.stringify(bundle));
+ console.log('Packed crests',Object.keys(bundle).length,'of',links.length);
+}
+export function publishDocuments(){
+ const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+ for(const [name,text] of [['privacy',policy],['consent',agreement]]){
+  const [title,...lines]=text.split('\n');
+  writeFileSync('public/'+name+'.html',`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(title)} · Агент Прогноз</title><style>body{background:#12121a;color:#eee;font:17px/1.6 system-ui;margin:4vh auto;max-width:680px;padding:20px;white-space:pre-line}h1{font-size:1.55em;line-height:1.2;color:#ffd9a7}</style><h1>${escape(title)}</h1>${escape(lines.join('\n'))}</html>`);
+ }
+}

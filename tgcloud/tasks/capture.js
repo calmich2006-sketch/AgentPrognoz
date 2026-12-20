@@ -1,10 +1,12 @@
+import {seriesReport,seriesVerdict} from '../lib/series.js';
 import {collectDay,matchDay} from '../lib/esports.js';
 import {cache,db,fetch,tasks} from 'sdk';
 import {freshKhl} from '../lib/khl.js';
-import {leagues,finals,khl} from '../lib/snapshots.js';
+import {refreshArchive} from '../lib/recap.js';
+import {leagues,finals,khl,cyber} from '../lib/snapshots.js';
 import {fromSummary} from '../lib/match.js';
 import {publish} from '../lib/records.js';
-import {confirmedResult,outcome,legacyPick} from '../lib/results.js';
+import {outcome} from '../lib/results.js';
 
 const root='https://site.api.espn.com/apis/site/v2/sports/';
 const paths={football:'soccer/all',hockey:'hockey/nhl'};
@@ -50,21 +52,6 @@ async function collect(kind,day,slug){
   const rows=await db.all('SELECT key,kick,verdict FROM archive WHERE kick BETWEEN :start AND :end',
     {':start':now-4*86400000,':end':now+4*86400000});
   const index=new Map(rows.map(r=>[r.key,r]));
-  // Import actual legacy purchases only. Do not generate picks from past scores.
-  const legacy=slug?[]:await db.all('SELECT key,payload,updated FROM unlocks WHERE updated>=:cutoff AND updated<:now ORDER BY updated ASC LIMIT 500',
-    {':cutoff':now-9*86400000,':now':now});
-  const candidates=new Set((events||[]).map(e=>kind+':'+e.id));
-  for(const item of legacy){
-    const key=item.key.slice(item.key.indexOf(':')+1);
-    if(!candidates.has(key)||index.has(key))continue;
-    const saved=JSON.parse(item.payload);
-    if(saved.live||!Number.isFinite(saved.kick)||saved.kick<=item.updated||saved.picks?.length!==2)continue;
-    saved.picks=saved.picks.map(legacyPick);
-    if(saved.picks.includes(null))continue;
-    await db.run('INSERT INTO archive(key,kick,made,report) VALUES(:key,:kick,:made,:report) ON CONFLICT(key) DO NOTHING',
-      {':key':key,':kick':saved.kick,':made':item.updated,':report':JSON.stringify(saved)});
-    index.set(key,{kick:saved.kick,verdict:null});
-  }
   const games=(events||[]).filter(event=>{
     const c=event.competitions?.[0],status=c?.status||event.status;
     if(!c?.competitors?.length||!status)return false;
@@ -76,14 +63,14 @@ async function collect(kind,day,slug){
   if(!games.length)return;
   const prefix=kind+':'+(slug||'all')+':'+days[0]+':'+now+':';
   for(let i=0;i<games.length;i+=chunk)
-    await cache.set(prefix+i,games.slice(i,i+chunk),{ttl:1800});
+    await cache.set(prefix+i,JSON.parse(JSON.stringify(games.slice(i,i+chunk))),{ttl:1800});
   await tasks.enqueue('capture',{kind,prefix,offset:0,size:games.length});
 }
 
 async function collectKhl(){
   const prev=await cache.get('khl');
   const current=await freshKhl(fetch,prev?.created===khl.created?prev:khl);
-  await cache.set('khl',current,{ttl:3600});
+  await cache.set('khl',JSON.parse(JSON.stringify(current)),{ttl:3600});
   const now=Date.now();
   const existing=await db.all('SELECT key,kick,verdict FROM archive WHERE key LIKE :prefix AND kick>:from',
     {':prefix':'hockey:98%',':from':now-4*86400000});
@@ -100,7 +87,7 @@ async function collectKhl(){
 async function processGame(kind,header){
   const c=header.competitions[0],key=kind+':'+header.id;
   if(!c.status.type.completed){
-    await publish(key,fromSummary({header},kind,header.id,Date.now()));
+    await publish(key,fromSummary({header},kind,String(header.id),Date.now()));
     return;
   }
   const row=await db.get('SELECT report,kick FROM archive WHERE key=:key AND made<kick AND verdict IS NULL',{':key':key});
@@ -116,22 +103,6 @@ async function processGame(kind,header){
   }
   if(verdict!==null)await db.run('UPDATE archive SET verdict=:verdict WHERE key=:key AND kick=:kick AND verdict IS NULL',
     {':key':key,':kick':row.kick,':verdict':verdict});
-}
-
-async function confirmPending(now){
-  const rows=await db.all('SELECT key,kick FROM archive WHERE made<kick AND verdict IS NULL AND kick BETWEEN :from AND :now',
-    {':from':now-3*86400000,':now':now});
-  const candidates=rows.filter(r=>finals[r.key]?.[0]===r.kick);
-  if(!candidates.length)return;
-  // Rotate through unresolved markets so missing statistics cannot block the queue.
-  const start=Math.floor(now/600000)*11%candidates.length;
-  for(const {key,kick} of [...candidates.slice(start),...candidates.slice(0,start)].slice(0,11)){
-    const row=await db.get('SELECT key,kick,report FROM archive WHERE key=:key AND verdict IS NULL',{':key':key});
-    if(!row)continue;
-    const verdict=confirmedResult(row,finals[key]);
-    if(verdict!==null)await db.run('UPDATE archive SET verdict=:v WHERE key=:key AND kick=:kick AND verdict IS NULL',
-      {':v':verdict,':key':key,':kick':kick});
-  }
 }
 
 export default async function(input){
@@ -150,13 +121,37 @@ export default async function(input){
       await tasks.enqueue('capture',{kind:'football',slug:leagues[i],day:dates});
     await tasks.enqueue('capture',{kind:'khl'});
     for(const i of [-1,0,1])await tasks.enqueue('capture',{kind:'esports',day:matchDay(now,i)});
-    await confirmPending(now);
+    await tasks.enqueue('capture',{kind:'recap'});
     return;
   }
   const {kind,day,prefix,offset,size}=input;
+  if(kind==='recap')return refreshArchive(db,cache,Date.now(),{khl,cyber,finals});
   if(kind==='esports'){
     const feed=await collectDay(fetch,day,Date.now());
     await cache.set('cyber:'+day,feed,{ttl:3600});
+    const rows=await db.all('SELECT key,kick,verdict FROM archive WHERE key LIKE :prefix AND kick>=:start',
+      {':prefix':'esports:%',':start':Date.now()-3*86400000});
+    const saved=new Map(rows.map(row=>[row.key,row]));
+    const work=feed.rows.filter(e=>{
+      const row=saved.get('esports:'+e.rawId);
+      return e.completed?row&&row.verdict==null:e.offer&&row?.kick!==Date.parse(e.date);
+    });
+    for(let i=0;i<work.length;i+=8)
+      await tasks.enqueue('capture',{kind:'series',day,ids:work.slice(i,i+8).map(e=>e.rawId)});
+    return;
+  }
+  if(kind==='series'){
+    const feed=await cache.get('cyber:'+day);
+    for(const game of feed?.rows||[]){
+      if(!input.ids.includes(game.rawId))continue;
+      const key='esports:'+game.rawId;
+      if(!game.completed){await publish(key,seriesReport(game,Date.now()));continue}
+      const row=await db.get('SELECT report FROM archive WHERE key=:key AND made<kick AND verdict IS NULL',{':key':key});
+      if(!row)continue;
+      const verdict=seriesVerdict(JSON.parse(row.report),game);
+      if(verdict!==null)await db.run('UPDATE archive SET verdict=:v WHERE key=:key AND kick=:kick AND verdict IS NULL',
+        {':key':key,':kick':Date.parse(game.date),':v':verdict});
+    }
     return;
   }
   if(kind==='khl')return collectKhl();

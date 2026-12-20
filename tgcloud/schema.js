@@ -91,3 +91,18 @@ export const invoices = table('invoices', {
   refunded: integer('refunded'),
   support: integer('support')
 }, t => ({ byOwner: index('invoice_owner').on(t.owner,t.created) }));
+
+export const consents = table('consents', {
+  owner: integer('owner').primaryKey(),
+  version: text('version').notNull(),
+  accepted: integer('accepted').notNull(),
+  source: text('source').notNull(),
+  revoked: integer('revoked')
+});
+
+export const privacyRequests = table('privacyRequests', {
+  key: text('key').primaryKey(),
+  owner: integer('owner').notNull(),
+  topic: text('topic').notNull(),
+  created: integer('created').notNull()
+});

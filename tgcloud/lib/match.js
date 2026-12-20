@@ -1,6 +1,8 @@
 import { cache, fetch } from 'sdk';
 import { predictions, prices, recentRates } from './forecast.js';
-import { epl, stats, khl } from './snapshots.js';
+import { matchDay } from './esports.js';
+import { seriesReport } from './series.js';
+import { epl, stats, khl, cyber } from './snapshots.js';
 
 // An event ID identifies the match. The date only locates a fallback feed. The server verifies the
 // fixture, score and markets, and never accepts client-supplied probabilities.
@@ -28,6 +30,13 @@ export function fromSummary(data,kind,rawId,now){
 }
 
 export async function makeForecast(kind,rawId,date){
+  if(kind==='esports'){
+    const now=Date.now(),kick=Date.parse(date);
+    if(!(kick>now&&kick<=now+8*86400000))return null;
+    const day=matchDay(kick),feed=await cache.get('cyber:'+day)||cyber.find(f=>f.day===day);
+    const game=feed?.rows.find(e=>e.rawId===rawId&&Date.parse(e.date)===kick);
+    return seriesReport(game,now);
+  }
   if(kind==='hockey'&&/^98\d{6,8}$/.test(rawId)){
     const header=(await cache.get('khl')||khl).rows.find(h=>h.id===rawId);
     return fromSummary({header},kind,rawId,Date.now());

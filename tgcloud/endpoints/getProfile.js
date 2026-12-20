@@ -1,3 +1,7 @@
+import {refreshArchive} from '../lib/recap.js';
+import {finals,khl as iceSnapshot,cyber} from '../lib/snapshots.js';
+import {publicCalendar} from '../lib/esports.js';
+import {allowed,accept,version,policy,agreement} from '../lib/privacy.js';
 import { newInvoice, checkInvoice } from '../lib/payments.js';
 import { balanceSQL, postOperation } from '../lib/wallet.js';
 import { api, cache, db, EndpointError } from 'sdk';
@@ -67,7 +71,7 @@ const unlockCost=120;
 
 async function forecast(input,user,owner,now){
   const {kind,rawId,buy=false}=input;
-  check(['football','hockey'].includes(kind)&&typeof rawId==='string'&&/^[1-9]\d{0,19}$/.test(rawId));
+  check(['football','hockey','esports'].includes(kind)&&typeof rawId==='string'&&/^[1-9]\d{0,19}$/.test(rawId));
   check(typeof buy==='boolean');
   const event=kind+':'+rawId;
   const params={...owner,':key':user.id+':'+event};
@@ -142,6 +146,13 @@ export default async function (input, ctx) {
     username:u.username, photo_url:u.photo_url, language_code:u.language_code };
   const owner = { ':id': u.id };
   const { action = 'load' } = input || {};
+  if(action==='documents')return {authenticated:true,user:{id:u.id},version,policy,agreement};
+  if(action==='consent'){
+    check(input.version===version&&input.accepted===true);
+    await accept(db,u.id,'app');
+    return {authenticated:true,user:{id:u.id},accepted:true};
+  }
+  if(!await allowed(db,u.id))return {authenticated:true,user:{id:u.id},consentRequired:true,version,policy,agreement};
   const now = Date.now();
   const midnight=Math.floor((now+10800000)/86400000)*86400000-10800000;
   const window={...owner,':from':midnight,':until':midnight+86400000};
@@ -158,15 +169,19 @@ export default async function (input, ctx) {
   if(action==='checkInvoice')return {authenticated:true,user,...await checkInvoice(db,u.id,input.order)};
   if (action==='day')return operation(input,user,now);
   if (action==='results'){
+    await refreshArchive(db,cache,now,{finals,khl:iceSnapshot,cyber});
     const rows=await db.all('SELECT key,kick,verdict FROM archive WHERE made<kick AND kick BETWEEN :from AND :now',
       {':from':now-3*86400000,':now':now});
+    return {authenticated:true,user,results:rows};
+  }
+  if(action==='feeds'){
     let khl;
     try{khl=await cache.get('khl')}catch{}
     const esports=await Promise.all([-1,0,1].map(async i=>{
       const day=new Date(now+10800000+i*86400000).toISOString().slice(0,10);
       try{return await cache.get('cyber:'+day)}catch{return null}
     }));
-    return {authenticated:true,user,results:rows,khl,esports:esports.filter(Boolean)};
+    return {authenticated:true,user,khl,esports:esports.filter(Boolean).map(publicCalendar)};
   }
   if (action === 'forecast') return forecast(input,user,owner,now);
   if (action === 'load') {
