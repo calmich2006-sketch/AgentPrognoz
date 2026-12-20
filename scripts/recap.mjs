@@ -78,9 +78,11 @@ export async function collectRecap(leagues,now=Date.now(),finals={}){
   const jobs=[];
   for(let i=0;i<33;i++){
     jobs.push(['football','soccer/all',date(i)]);
-    if(i%7===0)jobs.push(['hockey','hockey/nhl',date(i+6)+'-'+date(i)]);
+    jobs.push(['hockey','hockey/nhl',date(i)]);
   }
-  for(const slug of leagues)jobs.push(['football','soccer/'+slug,date(3)+'-'+date(0)]);
+  // The site scoreboard accepts individual dates, but rejects ranges
+  // for some competitions. Keep each day's response independent.
+  for(const slug of leagues)for(let i=0;i<4;i++)jobs.push(['football','soccer/'+slug,date(i)]);
   const feeds=new Array(jobs.length);
   let index=0,failed=0;
   async function worker(){

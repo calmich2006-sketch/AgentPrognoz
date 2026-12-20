@@ -91,3 +91,18 @@ test('unpaid matches use the same archive with separate historical counts',()=>{
  assert.equal(stats.total,4);
  assert.equal(api.resultOf(weekly[4]),undefined);
 });
+
+test('ESPN collection uses a single date per request for NHL and extra leagues',async()=>{
+ const {collectRecap}=await import('../scripts/recap.mjs');
+ const original=globalThis.fetch,requests=[];
+ try{
+  globalThis.fetch=async url=>{
+    requests.push(new URL(url));
+    return {ok:true,json:async()=>({events:[]})};
+  };
+  await collectRecap(['eng.1'],Date.parse('2026-12-20T08:00:00Z'));
+  assert.ok(requests.every(u=>/^\d{8}$/.test(u.searchParams.get('dates'))));
+  assert.equal(requests.filter(u=>u.pathname.includes('/hockey/nhl/')).length,33);
+  assert.equal(requests.filter(u=>u.pathname.includes('/soccer/eng.1/')).length,4);
+ }finally{globalThis.fetch=original}
+});

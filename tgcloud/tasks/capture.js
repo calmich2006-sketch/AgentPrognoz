@@ -31,9 +31,18 @@ function compact(event){
 
 async function collect(kind,day,slug){
   const path=slug?'soccer/'+slug:paths[kind];
-  const response=await fetch(root+path+'/scoreboard?dates='+day+'&limit=500');
-  if(!response.ok)throw Error('Scoreboard '+response.status);
-  const {events}=await response.json();
+  const days=Array.isArray(day)?day:[day];
+  const events=[];
+  for(const date of days){
+    try{
+      const response=await fetch(root+path+'/scoreboard?dates='+date+'&limit=500');
+      if(!response.ok)throw Error('Scoreboard '+response.status);
+      const data=await response.json();
+      if(Array.isArray(data.events))events.push(...data.events);
+    }catch(error){
+      console.warn('Scoreboard unavailable',path,date,String(error));
+    }
+  }
   if(!events?.length)return;
   const now=Date.now();
   const rows=await db.all('SELECT key,kick,verdict FROM archive WHERE kick BETWEEN :start AND :end',
@@ -63,7 +72,7 @@ async function collect(kind,day,slug){
     return status.type?.state==='pre'&&kick>now&&kick!==row?.kick;
   }).map(compact);
   if(!games.length)return;
-  const prefix=kind+':'+(slug||'all')+':'+day+':'+now+':';
+  const prefix=kind+':'+(slug||'all')+':'+days[0]+':'+now+':';
   for(let i=0;i<games.length;i+=chunk)
     await cache.set(prefix+i,games.slice(i,i+chunk),{ttl:1800});
   await tasks.enqueue('capture',{kind,prefix,offset:0,size:games.length});
@@ -117,9 +126,9 @@ export default async function(input){
     // ESPN's global board omits some competitions. Cover each extra
     // league regularly, including late kickoffs across day boundaries.
     const stamp=i=>new Date(now+i*86400000).toISOString().slice(0,10).replace(/-/g,'');
-    const range=stamp(-2)+'-'+stamp(1);
+    const dates=[stamp(0),stamp(-1),stamp(1),stamp(-2)];
     for(let i=Math.floor(now/600000)%12;i<leagues.length;i+=12)
-      await tasks.enqueue('capture',{kind:'football',slug:leagues[i],day:range});
+      await tasks.enqueue('capture',{kind:'football',slug:leagues[i],day:dates});
     await confirmPending(now);
     return;
   }
