@@ -1,5 +1,6 @@
 // Produce the first screen at build time. Never include a user's data or picks.
 import {readFileSync,writeFileSync} from 'node:fs';
+import {execFile} from 'node:child_process';
 import {agreement,policy} from '../tgcloud/lib/privacy.js';
 
 const day=86400000;
@@ -66,27 +67,56 @@ export async function collectWeek(leagues,now=Date.now()){
  console.log('Startup schedule',rows.length);
  return rows;
 }
+// Only accept bounded raster inputs. If WebP encoding is unavailable, ship the source.
+let canEncode=true;
+async function thumbnail(bytes,mime){
+ if(!canEncode||bytes.length<1200)return;
+ return new Promise(resolve=>{
+   const args=['-limit','memory','64MiB','-limit','map','96MiB','-limit','disk','0',
+     '-limit','thread','1',mime.slice(6)+':-[0]','-thumbnail','72x72>','-strip','-quality','79','webp:-'];
+   const child=execFile('convert',args,{encoding:'buffer',timeout:3000,maxBuffer:160000},(err,out)=>{
+     if(err?.code==='ENOENT')canEncode=false;
+     resolve(!err&&out.length>64&&out.length<bytes.length&&out.toString('ascii',8,12)==='WEBP'?out:null);
+   });
+   child.stdin.on('error',()=>{});
+   child.stdin.end(bytes);
+ });
+}
 export async function packImages(rows){
  const cyber=JSON.parse(readFileSync('public/esports.json')).flatMap(d=>d.rows);
  const ice=JSON.parse(readFileSync('public/khl.json')).rows.flatMap(r=>r.competitions[0].competitors);
  const links=[...new Set([...ice,...cyber.flatMap(r=>[r.home,r.away]),...rows.flatMap(r=>[r.home,r.away])].map(t=>t.logo).filter(Boolean))];
- const bundle={},stop=Date.now()+45000;
- let total=0;
+ const images=new Map(),stop=Date.now()+65000;
  await pool(links,12,async key=>{
-   if(total>=2200000||Date.now()>stop)return;
+   if(Date.now()>stop)return;
    const u=new URL(key);
    if(u.protocol!=='https:'||!['a.espncdn.com','images.cybersport.ru','thumbs.webcaster.pro'].includes(u.hostname))return;
    const url=u.hostname==='a.espncdn.com'?'https://a.espncdn.com/combiner/i?img='+u.pathname+'&w=88&h=88':key;
    const r=await fetch(url,{signal:AbortSignal.timeout(4500),redirect:'error'});
    const mime=r.headers.get('content-type')?.split(';')[0];
-   if(!r.ok||!/^image\/(png|webp|jpeg|avif)$/.test(mime)||+r.headers.get('content-length')>40000)return;
+   if(!r.ok||!/^image\/(png|webp|jpeg|avif)$/.test(mime)||+r.headers.get('content-length')>180000)return;
    const bytes=Buffer.from(await r.arrayBuffer());
-   if(bytes.length<120||bytes.length>40000)return;
-   total+=bytes.length;
-   bundle[key]='data:'+mime+';base64,'+bytes.toString('base64');
+   if(bytes.length<120||bytes.length>180000)return;
+   const small=await thumbnail(bytes,mime);
+   if(!small&&bytes.length>48000)return;
+   images.set(key,'data:'+(small?'image/webp':mime)+';base64,'+(small||bytes).toString('base64'));
  });
- writeFileSync('public/crests.json',JSON.stringify(bundle));
- console.log('Packed crests',Object.keys(bundle).length,'of',links.length);
+ // Keep the first response small and preserve match priority regardless of network order.
+ const packs=[{}];
+ let size=0,count=0;
+ for(const key of links){
+   const value=images.get(key);
+   if(!value)continue;
+   if(size+value.length>2900000){
+     if(packs.length>=4)break;
+     packs.push({});size=0;
+   }
+   packs.at(-1)[key]=value;
+   size+=value.length;count++;
+ }
+ if(packs.length>1)packs[0].more=packs.length-1;
+ packs.forEach((pack,i)=>writeFileSync('public/crests'+(i||'')+'.json',JSON.stringify(pack)));
+ console.log('Packed crests',count,'of',links.length,'in',packs.length,'packs');
 }
 export function publishDocuments(){
  const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');

@@ -47,3 +47,20 @@ test('voice clips exist for each market without odds or percentages',()=>{
   assert.ok(clips.length>=4&&clips.every(k=>voiceBank[k]&&!/^p\d+$/.test(k)));
  }
 });
+test('startup loads split crest bundles, isolating corrupt entries and missing packs',async()=>{
+ const code=html.slice(html.indexOf('async function loadCrests('),html.indexOf('async function boot('));
+ const urls=[],out=new Map();
+ const load=new Function('fetch','bundled','ready',code+';return loadCrests')(async url=>{
+   urls.push(url);
+   if(url==='./crests2.json')throw Error('offline');
+   return {ok:true,json:async()=>url==='./crests.json'?
+     {more:2,bad:'data:image/png;base64,%%%',first:'data:image/webp;base64,MTIz'}:
+     {second:'data:image/png;base64,NDU2'}};
+ },out,false);
+ try{
+   await load();
+   assert.deepEqual(urls,['./crests.json','./crests1.json','./crests2.json']);
+   assert.deepEqual([...out.keys()].sort(),['first','second']);
+   assert.equal(await (await fetch(out.get('second'))).text(),'456');
+ }finally{for(const url of out.values())URL.revokeObjectURL(url)}
+});

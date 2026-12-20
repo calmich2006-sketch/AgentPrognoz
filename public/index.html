@@ -3829,12 +3829,15 @@ const logos=new Map(),bundled=new Map();
 const pendingBadges=new Set(),badgeQueue=[],badgeFailures=new Map();
 let busyBadges=0;
 function warmBadges(rows){
+ const current=today();
  for(const e of rows)for(const team of [e.home,e.away]){
   const url=team?.logo;
   if(!url?.startsWith('https://')||logos.has(url)||pendingBadges.has(url)||badgeFailures.get(url)>Date.now())continue;
+  // All bundled bytes are local. Only decode the nearest fixtures ahead of display.
+  if(bundled.has(url)&&!e.live&&e.day!==current)continue;
   pendingBadges.add(url);
   const job={url,backup:team.altLogo};
-  if(e.live||e.day===today())badgeQueue.unshift(job);else badgeQueue.push(job);
+  if(e.live||e.day===current)badgeQueue.unshift(job);else badgeQueue.push(job);
  }
  pumpBadges();
 }
@@ -4130,18 +4133,32 @@ async function loadOpeningWeek(){
    weekly.push(e);
  }
  if(!state.updated)state.updated=new Date(data.created);
+ // Refresh live scores immediately. Stagger wider league requests on a populated start.
+ if(!lastFull&&data.rows.length&&Date.now()-data.created<12*3600000)lastFull=Date.now()-235000;
  project();syncSaved();
  if(ready){warmBadges(weekly);lastAgenda='';render(true)}
 }
-async function loadCrests(){
- const r=await fetch('./crests.json',{cache:'no-cache'});
+async function loadCrests(part=0){
+ const r=await fetch('./crests'+(part||'')+'.json',{cache:'no-cache'});
  if(!r.ok)return;
- for(const [key,value] of Object.entries(await r.json())){
+ const {more,...images}=await r.json();
+ const extra=!part&&Number.isInteger(more)&&more>0&&more<=3?
+   Promise.allSettled(Array.from({length:more},(_,i)=>loadCrests(i+1))):null;
+ for(const [key,value] of Object.entries(images)){
    const parts=/^data:(image\/(?:png|webp|jpeg|avif));base64,(.+)$/.exec(value);
    if(!parts)continue;
-   const bytes=Uint8Array.from(atob(parts[2]),ch=>ch.charCodeAt(0));
-   bundled.set(key,URL.createObjectURL(new Blob([bytes],{type:parts[1]})));
+   try{
+     let bytes;
+     if(Uint8Array.fromBase64)bytes=Uint8Array.fromBase64(parts[2]);
+     else{
+       const raw=atob(parts[2]);bytes=new Uint8Array(raw.length);
+       for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+     }
+     bundled.set(key,URL.createObjectURL(new Blob([bytes],{type:parts[1]})));
+   }catch{ /* A broken badge still has its original URL and monogram. */ }
  }
+ if(part)return;
+ if(extra)await extra;
  if(ready){warmBadges(weekly);lastAgenda='';render(true)}
 }
 async function boot(){
