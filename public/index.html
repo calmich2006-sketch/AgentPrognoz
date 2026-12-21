@@ -2172,14 +2172,27 @@ async function openLeg(key,retry){
  const e=expressGames().find(m=>ticketKey(m)===key);
  if(!e){render(true);return}
  ticket.open=!retry&&ticket.open===key?'':key;
- if(!ticket.open||ticket.quotes.has(key)||ticket.busy.has(key)){render(true);return}
+ if(!ticket.open||ticket.busy.has(key)){render(true);return}
+ // Always reopen the current pair. A changed price needs a fresh selection.
+ ticket.quotes.delete(key);
  ticket.busy.add(key);render(true);
  try{
   const data=await requestProfile({action:'forecast',kind:e.kind,rawId:String(e.rawId),date:e.date,buy:false});
   const report=data.report;
   if(data.status!=='open'||data.kind!==e.kind||String(data.rawId)!==String(e.rawId)||report?.live||report?.kick!==Date.parse(e.date)||
      report.picks?.length!==2||!report.picks.every(p=>typeof p.label==='string'&&Number.isFinite(p.dec)&&p.dec>1))throw Error('unavailable');
-  if(!inProgress(e))ticket.quotes.set(key,report.picks);
+  if(!inProgress(e)){
+    ticket.quotes.set(key,report.picks);
+    const prev=ticket.choices.get(key);
+    if(prev){
+      const same=report.picks.find(p=>p.label===prev.label&&p.dec===prev.dec&&p.estimated===prev.estimated);
+      if(same)ticket.choices.set(key,same);
+      else{
+        ticket.choices.delete(key);
+        if(expressActive())notify('Прогноз обновился. Выберите вариант заново.');
+      }
+    }
+  }
  }catch{if(expressActive())notify('Прогноз пока недоступен')}
  finally{ticket.busy.delete(key);if(expressActive())render(true)}
 }

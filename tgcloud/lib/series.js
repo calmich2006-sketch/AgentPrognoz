@@ -20,14 +20,25 @@ export function seriesReport(e,now){
   const target=e.detail==='BO3'?2:3;
   const h=strength(e.home),a=strength(e.away);
   const quotes=(e.prices||[]).filter(pair=>pair.length===2&&pair.every(x=>Number.isFinite(x)&&x>1));
-  if(!quotes.length&&Math.min(h.n,a.n)<3)return null;
+  const form=e.mapForm?.length===2&&e.mapForm.every(g=>g.n>=3&&g.n<=10&&
+    [g.won,g.lost].every(v=>Number.isSafeInteger(v)&&v>=0)&&g.won+g.lost>=g.n)?e.mapForm:null;
+  if(!quotes.length&&Math.min(h.n,a.n)<3&&!form)return null;
   const fair=quotes.map(([x,y])=>y/(x+y)).sort((a,b)=>a-b);
   const mid=Math.floor(fair.length/2);
   const market=!fair.length ? .5:fair.length%2?fair[mid]:(fair[mid-1]+fair[mid])/2;
   const prior=1/(1+Math.exp(.75*(a.rating-h.rating)));
   const depth=Math.min(h.n,a.n);
   const weight=quotes.length?(depth<3?1:Math.max(.75,.94-Math.min(depth,25)*.008)):0;
-  const win=weight*market+(1-weight)*prior;
+  let win=weight*market+(1-weight)*prior;
+  // Shrink short streaks toward an even map. Convert map strength to
+  // a series chance before mixing it with the margin-free match price.
+  if(form){
+    const rating=g=>Math.log((g.won+8)/(g.lost+8));
+    const perMap=1/(1+Math.exp((rating(form[1])-rating(form[0]))/2));
+    const chance=paths(target,perMap).reduce((s,c)=>s+(c.a>c.b?c.w:0),0);
+    const blend=quotes.length ? .10:depth>=3 ? .35:1;
+    win+=(chance-win)*blend;
+  }
   let lo=0,hi=1;
   for(let i=0;i<24;i++){
     const p=(lo+hi)/2;
@@ -38,7 +49,10 @@ export function seriesReport(e,now){
   const home=win>=.5,side=home?'home':'away',index=home?0:1;
   const team='{'+side+'}',other=home?'{away}':'{home}';
   const strong=home?h:a,weak=home?a:h;
-  const evidence=Math.min(h.n,a.n)>=3?
+  const evidence=form?
+    'За последние '+form[0].n+' серий у «{home}» счёт по картам '+form[0].won+'–'+form[0].lost+
+    ', у «{away}» за '+form[1].n+' серий — '+form[1].won+'–'+form[1].lost+'. ':
+    Math.min(h.n,a.n)>=3?
     'У «'+team+'» '+strong.wins+' побед из '+strong.n+' матчей в статистике турниров, у «'+other+'» — '+weak.wins+' из '+weak.n+'. ':
     'У одной из команд мало сыгранных серий. В первую очередь опираюсь на предматчевую линию. ';
   const chance=home?win:1-win,price=Math.max(...quotes.map(p=>p[index]),0);
@@ -59,7 +73,7 @@ export function seriesReport(e,now){
       reason:note+' В формате '+e.detail+' игра заканчивается, как только одна из команд возьмёт '+target+' карты.'});
   }
   const second=options.sort((x,y)=>Number(y.dec>1.5)-Number(x.dec>1.5)||y.probability-x.probability)[0];
-  return {picks:[first,second],kick,home:e.home.id,away:e.away.id,format:e.detail,discipline:e.discipline,evidence:true,live:false};
+  return {picks:[first,second],kick,home:e.home.id,away:e.away.id,format:e.detail,discipline:e.discipline,evidence:true,inputs:1+Number(!!form)+Number(!!quotes.length),live:false};
 }
 export function seriesVerdict(report,e){
   if(!e?.completed||report.kick!==Date.parse(e.date)||report.home!==e.home.id||report.away!==e.away.id||

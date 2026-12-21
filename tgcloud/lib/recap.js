@@ -1,3 +1,4 @@
+import {syncForecasts} from './revisions.js';
 import {confirmedResult,legacyPick,outcome} from './results.js';
 import {seriesVerdict} from './series.js';
 
@@ -26,21 +27,7 @@ export async function recoverPurchases(db,from,until){
   }
 }
 
-// The build seals a second copy, independent of the task queue and purchases.
-// Insert only missing keys. Existing predictions (including losses) always win.
-export async function restoreSealed(db,now,sealed=[]){
- const valid=sealed.filter(({key,made,report:r})=>/^(football|hockey|esports):\d+$/.test(key)&&
-   r?.home&&r.away&&r.home!==r.away&&!r.live&&r.picks?.length===2&&Number.isSafeInteger(made)&&
-   made>0&&made<=now&&made<r.kick&&r.kick>now-3*86400000&&r.kick<=now+36*3600000);
- for(let start=0;start<valid.length;start+=10){
-   const params={};
-   const entries=valid.slice(start,start+10).map(({key,made,report},i)=>{
-     params[':k'+i]=key;params[':m'+i]=made;params[':t'+i]=report.kick;params[':r'+i]=JSON.stringify(report);
-     return '(:k'+i+',:m'+i+',:t'+i+',:r'+i+')';
-   });
-   await db.run('INSERT INTO archive(key,made,kick,report) VALUES '+entries.join(',')+' ON CONFLICT(key) DO NOTHING',params);
- }
-}
+export const restoreSealed=syncForecasts;
 
 // A corrected kickoff is valid only for the same provider event, participants,
 // sport and original pre-match timestamp. Never modify the saved selection.
@@ -88,7 +75,7 @@ export async function resolveArchive(db,from,until,{finals={},khl,cyber=[]}={}){
 }
 export async function refreshArchive(db,cache,now,snapshots){
   const from=now-3*86400000;
-  const ready='archive-v3:'+Math.floor(now/120000);
+  const ready='archive-v4:'+Math.floor(now/120000);
   try{if(await cache?.get(ready))return}catch{}
   let ok=true;
   const attempt=async fn=>{try{await fn()}catch(e){ok=false;console.warn('Archive refresh deferred',String(e))}};

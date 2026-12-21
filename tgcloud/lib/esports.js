@@ -59,7 +59,7 @@ export async function collectDay(fetcher,day,now){
 }
 
 export function publicCalendar(feed){
-  return {...feed,rows:feed.rows.filter(e=>e.home.id&&e.away.id&&!/уточня|^(?:TBA|TBD)$/i.test(e.home.name+' '+e.away.name)).map(({prices,home,away,...match})=>{
+  return {...feed,rows:feed.rows.filter(e=>e.home.id&&e.away.id&&!/уточня|^(?:TBA|TBD)$/i.test(e.home.name+' '+e.away.name)).map(({prices,mapForm,home,away,...match})=>{
     const clean=({record,...rest})=>rest;
     return {...match,home:clean(home),away:clean(away)};
   })};

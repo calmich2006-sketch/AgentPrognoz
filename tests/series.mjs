@@ -54,3 +54,39 @@ test('private standby uses only future events and the actual time of capture',()
  header.competitions[0].status.type.state='post';
  assert.equal(rows(()=>now).length,1);
 });
+
+import {addIceRates,addMaps} from '../scripts/recent.mjs';
+import {dispatch} from '../tgcloud/lib/dispatch.js';
+test('recent series form excludes live results, duplicates and the other discipline',()=>{
+ const next={...event,rawId:'777',prices:[],home:{...event.home,record:null},away:{...event.away,record:null}};
+ const past=Array.from({length:3},(_,i)=>({...event,rawId:String(i),completed:true,state:'post',
+   date:new Date(now-(i+1)*86400000).toISOString(),home:{...event.home,score:'2'},away:{...event.away,score:'1'}}));
+ const feed=[{rows:[next]}];
+ assert.equal(addMaps(feed,[...past,...past,{...past[0],rawId:'35',live:true},{...past[1],rawId:'36',discipline:'dota2'}],now),1);
+ assert.deepEqual(next.mapForm[0],{n:3,won:6,lost:3});
+ assert.equal(seriesReport(next,now).picks[0].key,'home');
+ assert.equal(publicCalendar(feed[0]).rows[0].mapForm,undefined);
+});
+test('NHL excludes overtime, shootouts and duplicate game IDs when rebuilding the week',()=>{
+ const game=(id,completed)=>({id:String(id),competitions:[{id:String(id),date:new Date(now+(completed?-1:6)*86400000).toISOString(),
+   status:{period:completed?4:0,type:{completed,state:completed?'post':'pre'}},
+   competitors:['home','away'].map((homeAway,i)=>({homeAway,team:{id:String(i+1)},score:i?2:3,
+     linescores:[1,1,0,i?0:1].map((value,k)=>({period:k+1,value}))}))}]});
+ const future=game(99,false),headers=new Map([['hockey:99',future]]);
+ const prior=[1,2,3,4].map(id=>game(id,true));
+ assert.equal(addIceRates(headers,[...prior,...prior,future],now),1);
+ assert.deepEqual(future.rates,[2,2]);
+ assert.equal(future.formStats[0].n,4);
+ assert.equal(seal(headers,{rows:[]},[],{},()=>now).length,1);
+});
+test('queue continuation never loses competitions after ten enqueues',async()=>{
+ const todo=[Array.from({length:37},(_,i)=>({kind:'football',id:i}))],ids=[];
+ while(todo.length){
+   let used=0;
+   await dispatch({async enqueue(name,input){
+     assert.ok(++used<=10);assert.equal(name,'capture');
+     if(input.kind==='dispatch')todo.push(input.jobs);else ids.push(input.id);
+   }},todo.shift());
+ }
+ assert.equal(new Set(ids).size,37);
+});

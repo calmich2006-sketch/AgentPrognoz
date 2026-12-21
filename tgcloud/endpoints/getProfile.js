@@ -1,3 +1,4 @@
+import {sameFixture,syncForecasts} from '../lib/revisions.js';
 import {refreshArchive} from '../lib/recap.js';
 import {finals,khl as iceSnapshot,cyber,sealed} from '../lib/snapshots.js';
 import {publicCalendar} from '../lib/esports.js';
@@ -82,7 +83,17 @@ async function forecast(input,user,owner,now){
   const result=(status,report,paid=0)=>({authenticated:true,user,status,kind,rawId,
     balance:row.balance,cost:unlockCost,paid,report});
   if(input.live)return result('unavailable');
-  const archive=await db.get('SELECT report,verdict,kick FROM archive WHERE key=:key AND made<kick',{':key':event});
+  const read=()=>db.get('SELECT report,verdict,kick,made FROM archive WHERE key=:key AND made<kick',{':key':event});
+  let archive=await read();
+  // First access may precede the scheduled rollout. Only use the server's
+  // own signed-in fixture lookup, never a report supplied by the device.
+  if(!input.completed&&(!archive||archive.verdict==null&&archive.kick>now)){
+    const candidate=sealed.find(s=>s.key===event&&s.report.kick>now&&s.made>(archive?.made||0));
+    if(candidate){
+      await syncForecasts(db,now,[candidate]);
+      archive=await read();
+    }
+  }
   if(archive&&archive.verdict!=null&&archive.kick<=now)
     return result('settled',JSON.parse(archive.report));
   const saved=row.payload?JSON.parse(row.payload):null;
@@ -92,7 +103,11 @@ async function forecast(input,user,owner,now){
   if(!saved&&!buy&&!await hasDay(archive?.kick||Date.parse(input.date)))return result('locked');
   const kick=archive?.kick||saved?.kick;
   if(kick&&kick<=now)return result('unavailable');
-  if(saved&&saved.kick>now&&saved.picks.every(p=>p.reason))return result('open',saved);
+  if(saved&&saved.kick>Date.now()){
+    const current=archive&&JSON.parse(archive.report);
+    if(current&&sameFixture(saved,current)&&current.picks?.length===2)return result('open',current);
+    if(saved.picks.every(p=>p.reason))return result('open',saved);
+  }
   if(!saved&&row.balance<unlockCost&&!await hasDay(kick||Date.parse(input.date)))return result('insufficient');
 
   let report=archive?JSON.parse(archive.report):null;
@@ -120,7 +135,8 @@ async function forecast(input,user,owner,now){
   }
   row=await get();
   if(!row.payload)return await hasDay(report.kick)?result('open',report):result('insufficient');
-  return result('open',JSON.parse(row.payload),change.rowsAffected===1?unlockCost:0);
+  const receipt=JSON.parse(row.payload);
+  return result('open',sameFixture(receipt,report)?report:receipt,change.rowsAffected===1?unlockCost:0);
 }
 
 async function operation(input,user,now){

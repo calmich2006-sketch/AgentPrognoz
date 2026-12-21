@@ -5,6 +5,7 @@ import { updateEsports } from './esports.mjs';
 import { updateKhl } from './khl.mjs';
 import { collectRecap } from './recap.mjs';
 import { readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import {collectRecent} from './recent.mjs';
 import {seal,addForm} from './seal.mjs';
 const headers=new Map(),inputs={};
 const modules=['epl','stats'].map(name=>{
@@ -21,16 +22,18 @@ const leagues=[...new Set([...Array.from(html.matchAll(/sport:'football',path:'s
 if(leagues.length<50||leagues.some(s=>!/^[a-z0-9._-]+$/.test(s)))throw Error('Schedule league list');
 modules.push('export const leagues='+JSON.stringify(leagues)+';\n');
 const finals={};
+let cyber;
 if(process.argv.includes('--deploy')){
   publishDocuments();
   const [rows]=await Promise.all([collectWeek(leagues,Date.now(),headers),updateEsports(),updateKhl(),collectRecap(leagues,Date.now(),finals)]);
-  await Promise.all([packImages(rows),addForm(headers,Date.now())]);
+  cyber=JSON.parse(readFileSync('public/esports.json','utf8'));
+  await Promise.all([packImages(rows),addForm(headers,Date.now()),collectRecent(headers,cyber,Date.now())]);
   for(const name of ['epl','stats'])unlinkSync('public/'+name+'.json');
 }
-const cyber=JSON.parse(readFileSync('public/esports.json','utf8'));
+cyber??=JSON.parse(readFileSync('public/esports.json','utf8'));
+const sealed=process.argv.includes('--deploy')?seal(headers,JSON.parse(readFileSync('public/khl.json')),cyber,inputs):[];
 modules.push('export const cyber='+JSON.stringify(cyber)+';\n');
 if(process.argv.includes('--deploy'))writeFileSync('public/esports.json',JSON.stringify(cyber.map(publicCalendar)));
-const sealed=process.argv.includes('--deploy')?seal(headers,JSON.parse(readFileSync('public/khl.json')),cyber,inputs):[];
 console.log('Sealed pre-match pairs',sealed.length);
 modules.push('export const sealed='+JSON.stringify(sealed)+';\n');
 modules.push('export const khl='+readFileSync('public/khl.json','utf8')+';\n');

@@ -1,3 +1,4 @@
+import {syncForecasts,sameFixture} from '../tgcloud/lib/revisions.js';
 import {allowed,accept,requestData,policy,agreement,version} from '../tgcloud/lib/privacy.js';
 import {refreshArchive} from '../tgcloud/lib/recap.js';
 import {publicCalendar} from '../tgcloud/lib/esports.js';
@@ -27,7 +28,7 @@ const makeForecast=async (kind,id)=>id==='999'?null:{picks:[{label:'A',reason:'a
 const records=readFileSync('tgcloud/lib/records.js','utf8').replace(/^import .*;/gm,'').replace('export ','');
 const TestDate=class extends Date {static now(){return clock.now()}};
 const publish=new Function('db','Date',records+';return publish')(db,TestDate);
-const endpoint = new Function('allowed','accept','policy','agreement','version','refreshArchive','publicCalendar','finals','iceSnapshot','cyber','sealed','balanceSQL','newInvoice','checkInvoice','api','postOperation','cache','db','EndpointError','makeForecast','publish','Date',source.replace(/^import .*;/gm,'').replace('export default','return'))(allowed,accept,policy,agreement,version,refreshArchive,publicCalendar,{},null,[],[],balanceSQL,newInvoice,checkInvoice,{createInvoiceLink:async p=>'https://t.me/$'+p.payload},postOperation,{get:async()=>null},db,Error,makeForecast,publish,TestDate);
+const endpoint = new Function('syncForecasts','sameFixture','allowed','accept','policy','agreement','version','refreshArchive','publicCalendar','finals','iceSnapshot','cyber','sealed','balanceSQL','newInvoice','checkInvoice','api','postOperation','cache','db','EndpointError','makeForecast','publish','Date',source.replace(/^import .*;/gm,'').replace('export default','return'))(syncForecasts,sameFixture,allowed,accept,policy,agreement,version,refreshArchive,publicCalendar,{},null,[],[],balanceSQL,newInvoice,checkInvoice,{createInvoiceLink:async p=>'https://t.me/$'+p.payload},postOperation,{get:async()=>null},db,Error,makeForecast,publish,TestDate);
 const rawCall=(id,input={})=>endpoint(input,{initData:{user:{id,first_name:'Test'}}});
 const call=async(id,input={})=>{
  if(!await allowed(db,id))await accept(db,id,'test');
@@ -376,4 +377,38 @@ test('bulk archive recovers 130 sealed pregame pairs without overwriting existin
  assert.equal(results.filter(r=>r.verdict===1).length,65);
  await refreshArchive(db,null,now,{sealed,finals:{[first.key]:[kick,['11','22'],[5,0]]}});
  assert.equal(db.get("SELECT verdict FROM archive WHERE key='football:740000'",{}).verdict,0);
+});
+
+test('revision reaches existing buyers and day passes once without rewriting receipts or settled results',async()=>{
+ const id=710011,kick=epoch+4*3600000,rawId='7000038',key='football:'+rawId;
+ const pick={family:'result',key:'home',label:'Победа',reason:'Форма',probability:.58,dec:1.75};
+ const old={kick,home:'11',away:'22',evidence:true,inputs:2,picks:[pick,{...pick,family:'total',key:'over'}]};
+ const req={action:'forecast',kind:'football',rawId};
+ await call(id);
+ sqlite.prepare('INSERT INTO archive(key,kick,made,report) VALUES (?,?,?,?)').run(key,kick,epoch-1000,JSON.stringify(old));
+ assert.equal((await call(id,{...req,buy:true})).paid,120);
+ const now=epoch+10000;
+ const report={...old,inputs:3,picks:[{...pick,label:'Новый прогноз'},old.picks[1]]};
+ const next={key,report,made:now};
+ const run=(r=next,t=now)=>syncForecasts(db,t,[r],()=>t);
+ assert.equal((await run()).updated,1);
+ assert.equal((await run()).updated,0);
+ const updated=await call(id,req);
+ assert.equal(updated.paid,0);
+ assert.equal(updated.report.picks[0].label,'Новый прогноз');
+ assert.equal(updated.balance,0);
+ const receipt=sqlite.prepare('SELECT cost,payload FROM unlocks WHERE owner=?').get(id);
+ assert.equal(receipt.cost,120);
+ assert.deepEqual(JSON.parse(receipt.payload),old);
+ await call(id+1);
+ assert.equal((await call(id+1,req)).status,'locked');
+ sqlite.prepare('INSERT INTO operations(key,owner,delta,added,begins,ends) VALUES(?,?,?,?,?,?)')
+    .run('pass-test',id+1,-400,epoch,epoch,kick+1);
+ assert.equal((await call(id+1,req)).report.picks[0].label,'Новый прогноз');
+ for(const [patch,t] of [[{away:'33'},now+1],[{inputs:1},now+1],[{live:true},now+1],[{kick:kick+1},now+1],[{inputs:4},kick]]){
+   assert.equal((await run({...next,report:{...report,...patch},made:now+1},t)).updated,0);
+ }
+ sqlite.prepare('UPDATE archive SET verdict=0 WHERE key=?').run(key);
+ assert.equal((await run({...next,report:{...report,inputs:5},made:now+2},now+2)).updated,0);
+ assert.equal(db.get('SELECT count(*) n FROM forecastHistory WHERE event=:key',{':key':key}).n,1);
 });

@@ -12,6 +12,7 @@
     ]
   },
   "schedules": {
+    "forecast-rollout": { "task": "reforecast", "cron": "*/5 * * * *" },
     "stars-audit": { "task": "stars", "cron": "*/5 * * * *" },
     "match-archive": {
       "task": "capture",

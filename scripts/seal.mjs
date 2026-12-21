@@ -6,10 +6,11 @@ import {seriesReport} from '../tgcloud/lib/series.js';
 export async function addForm(headers,now){
  const jobs=[...headers].filter(([key,h])=>{
    const c=h.competitions[0],kick=Date.parse(c.date);
-   return key.startsWith('football:')&&c.status.type.state==='pre'&&kick>now&&kick<now+36*3600000;
+   return key.startsWith('football:')&&c.status.type.state==='pre'&&kick>now&&kick<now+8*86400000;
  });
  let i=0,count=0;
- const stop=Date.now()+45000;
+ jobs.sort((a,b)=>Date.parse(a[1].competitions[0].date)-Date.parse(b[1].competitions[0].date));
+ const stop=Date.now()+90000;
  async function enrich(){
    while(i<jobs.length&&Date.now()<stop){
      const [,h]=jobs[i++];
@@ -35,16 +36,25 @@ export function seal(headers,ice,cyber,{epl,stats},clock=Date.now){
  const out=[];
  function add(key,report){
    const made=clock();
-   if(report?.picks?.length!==2||report.live||!(report.kick>made&&report.kick<=made+36*3600000))return;
+   if(report?.picks?.length!==2||report.live||!(report.kick>made&&report.kick<=made+8*86400000))return;
    out.push({key,made,report});
  }
  for(const row of ice.rows)headers.set('hockey:'+row.id,row);
  for(const [key,header] of headers){
    const [kind,rawId]=key.split(':');
    const kick=Date.parse(header.competitions[0].date);
-   if(kick<=clock()||kick>clock()+36*3600000)continue;
+   if(kick<=clock()||kick>clock()+8*86400000)continue;
    add(key,prepare({header,lastFiveGames:header.lastFiveGames,pickcenter:header.pickcenter},kind,rawId,clock(),epl,stats));
  }
- for(const feed of cyber)for(const e of feed.rows)add('esports:'+e.rawId,seriesReport(e,clock()));
+ for(const feed of cyber)for(const e of feed.rows){
+   const report=seriesReport(e,clock());
+   e.offer=!!report;
+   add('esports:'+e.rawId,report);
+ }
+ const counts={};
+ for(const {key} of out){
+   const kind=key.split(':')[0];counts[kind]=(counts[kind]||0)+1;
+ }
+ console.log('Recalculated by sport',JSON.stringify(counts));
  return out;
 }

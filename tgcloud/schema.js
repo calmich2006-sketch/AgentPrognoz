@@ -55,6 +55,15 @@ export const operations = table('operations', {
   added: integer('added').notNull()
 }, t => ({ byOwner: index('operations_owner').on(t.owner,t.begins) }));
 
+// Prior versions are retained for audit only, outside the daily tally.
+export const forecastHistory = table('forecastHistory', {
+  key: text('key').primaryKey(),
+  event: text('event').notNull(),
+  kick: integer('kick').notNull(),
+  made: integer('made').notNull(),
+  report: text('report').notNull()
+});
+
 export const archive = table('archive', {
   key: text('key').primaryKey(),
   kick: integer('kick').notNull(),

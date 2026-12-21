@@ -117,6 +117,9 @@ jobs:
               if [ "$GITHUB_EVENT_NAME" != schedule ]; then
                 npx --yes --package=@tgcloud/cli tgcloud migrate --safe
               fi
+              # Apply the private pre-kickoff snapshot immediately. Scheduled
+              # refresh and reads use the same guarded, idempotent operation.
+              npx --yes --package=@tgcloud/cli tgcloud run tasks/reforecast '{"force":true}'
               exit 0
             fi
 
